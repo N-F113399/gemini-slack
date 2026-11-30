@@ -16,6 +16,7 @@ import { buildAttributionInstruction } from "./search/evidenceAttribution.js";
 import { evaluateCitationCoverage } from "./search/citationCoverage.js";
 import { evaluateSearchSources, detectSourceConflicts } from "./search/searchSourceEvaluator.js";
 import { scoreSearchAnswer } from "./search/searchQualityScorer.js";
+import { buildSearchQueryPlan, SEARCH_QUERY_SYSTEM_PROMPT } from "./search/searchQueryBuilder.js";
 import { usageTracker } from "./usage/usageTracker.js";
 
 const DEFAULT_HISTORY_LIMIT = 10;
@@ -107,10 +108,29 @@ export async function handleAppMention(event) {
     }
 
     try {
-      logger.info(`🔎 Web search requested: reason=${searchDecision.reason} query=${searchDecision.query}`);
+      const queryPlan = await buildSearchQueryPlan({
+        originalMessage: userMessage,
+        decision: searchDecision,
+        generateQueryPlan: process.env.SEARCH_QUERY_GENERATION_ENABLED === "false"
+          ? null
+          : async ({ originalMessage }) => {
+            const generated = await generate({
+              systemPrompt: SEARCH_QUERY_SYSTEM_PROMPT,
+              contents: [{ parts: [{ text: JSON.stringify({ userRequest: originalMessage }) }] }],
+            });
+            return generated.text;
+          },
+      });
+      const plannedQuery = queryPlan.queries[0];
+      logger.info(
+        `🔎 Web search planned: reason=${searchDecision.reason} mode=${queryPlan.metadata.generatedBy} intent=${plannedQuery.intent} queryLength=${plannedQuery.text.length}`,
+      );
       const searchResponse = await searchService.search({
-        text: searchDecision.query,
-        language: "ja",
+        text: plannedQuery.text,
+        language: plannedQuery.language,
+        region: plannedQuery.region,
+        recency: plannedQuery.recency,
+        domains: plannedQuery.domains,
         maxResults: 5,
       });
 
