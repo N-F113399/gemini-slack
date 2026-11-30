@@ -398,3 +398,37 @@ Content[]
   ↓
 Gemini Parts[]
 ```
+
+
+---
+
+## 12. Web Search Query Planning
+
+The live Slack request path determines whether external search is required, then builds a provider-facing query before calling the shared SearchService.
+
+```text
+Slack Message
+    ↓
+Conversation Service
+    ↓
+Search Decision
+    ↓
+Search Query Builder
+  ├─ Direct keyword query
+  ├─ Gemini-generated query
+  └─ Deterministic fallback
+    ↓
+SearchService
+    ↓
+Tavily / Exa / You.com
+    ↓
+Evidence Selection / Attribution
+    ↓
+Gemini Answer
+```
+
+The Query Builder keeps the original user message unchanged for answer generation while producing a concise search query with query language, optional region, freshness, and domain filters.
+
+The first implementation generates one query per request. Multi-intent decomposition and bounded result aggregation are planned as a later enhancement.
+
+Set `SEARCH_QUERY_GENERATION_ENABLED=false` to disable the additional Gemini planning call. In that mode, the search flow uses the deterministic fallback query. The default is enabled.

@@ -73,6 +73,8 @@ The initial implementation will not:
 
 ### 5.1 Target flow
 
+The live Slack request path is currently orchestrated by `src/services/conversationService.js`. It calls `decideSearch()` and `SearchService.search()` directly. `src/services/search/searchAnswerPipeline.js` contains a separately testable pipeline, but it is not currently invoked by `handleAppMention()`. Phase A must therefore integrate the query builder into `conversationService.js`; changing the separate pipeline is optional and must not be mistaken for production-path integration.
+
 ```text
 User message
     |
@@ -317,7 +319,7 @@ Use deterministic fake query generators in unit tests. Tests must not call paid 
 - Introduce the query-plan contract.
 - Add direct and LLM-backed query generation behind an injected dependency.
 - Add validation, timeout, and deterministic fallback.
-- Integrate the builder into `runSearchAnswerPipeline()`.
+- Integrate the builder into the live Slack search path in `conversationService.js`, between `decideSearch()` and `SearchService.search()`.
 - Keep exactly one query per request.
 - Keep SearchService and all provider implementations unchanged.
 - Add unit and pipeline tests.
@@ -360,7 +362,8 @@ Phase B and Phase C have their own completion criteria as described above and ar
 Current integration points inspected during design:
 
 - `src/services/search/searchDecision.js`: search trigger detection and current query selection.
-- `src/services/search/searchAnswerPipeline.js`: orchestration of decision, search, evidence selection, attribution, and answer generation.
+- `src/services/conversationService.js`: live Slack orchestration; currently calls search decision and SearchService directly.
+- `src/services/search/searchAnswerPipeline.js`: separate decision/search/evidence/answer pipeline used by tests, but not currently called by `handleAppMention()`.
 - `src/services/search/searchModels.js`: immutable SearchQuery / SearchResult / SearchResponse factories.
 - `src/services/search/searchService.js`: query normalization, provider limits, provider fallback, and usage tracking.
 - `test/searchAnswerPipeline.test.js`: search pipeline behavior tests.
