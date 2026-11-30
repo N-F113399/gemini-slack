@@ -91,7 +91,7 @@ function normalizeGeneratedPlan(output, originalMessage) {
     : null;
   const recency = ["day", "week", "month", "year"].includes(first.recency) ? first.recency : null;
   const domains = Array.isArray(first.domains)
-    ? first.domains.filter(domain => typeof domain === "string" && domain.trim()).slice(0, 5)
+    ? first.domains.filter(domain => typeof domain === "string" && domain.trim()).map(domain => domain.trim()).slice(0, 5)
     : [];
 
   return {
