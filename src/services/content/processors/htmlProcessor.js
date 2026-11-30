@@ -295,19 +295,23 @@ function extractNodeText(node, maxLength = Infinity) {
       return;
     }
 
-    const childTextStart = output.length;
+    // Add structural delimiters around child traversal. Child text is emitted
+    // exactly once; appending a parent's collected child text duplicated every
+    // nested block in the previous implementation.
+    if (current.tag === "pre") append("\n" + codeFence + "\n");
+    else if (current.tag === "li") append("\n- ");
+    else if (/^h[1-6]$/.test(current.tag)) {
+      append("\n\n" + "#".repeat(Number(current.tag[1])) + " ");
+    } else if (current.tag === "th" || current.tag === "td") append(" | ");
+    else if (BLOCK_ELEMENTS.has(current.tag)) append("\n");
+
     for (const child of current.children || []) {
       visit(child);
       if (truncated) break;
     }
-    const childText = output.slice(childTextStart);
 
-    if (current.tag === "pre") append("\n" + codeFence + "\n" + childText.trim() + "\n" + codeFence + "\n");
-    else if (current.tag === "li") append("\n- " + childText.trim() + "\n");
-    else if (/^h[1-6]$/.test(current.tag)) append("\n\n" + "#".repeat(Number(current.tag[1])) + " " + childText.trim() + "\n\n");
-    else if (current.tag === "th" || current.tag === "td") append(" | " + childText.trim());
-    else if (current.tag === "tr") append(childText + "\n");
-    else if (BLOCK_ELEMENTS.has(current.tag)) append("\n" + childText.trim() + "\n");
+    if (current.tag === "pre") append("\n" + codeFence + "\n");
+    else if (current.tag === "li" || current.tag === "tr" || BLOCK_ELEMENTS.has(current.tag)) append("\n");
   }
 
   visit(node);
