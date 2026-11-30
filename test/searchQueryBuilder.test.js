@@ -102,15 +102,15 @@ test("planner failure falls back to the original search target", async () => {
 
 test("missing planner uses deterministic fallback", async () => {
   const plan = await buildSearchQueryPlan({
-    originalMessage: "Find recent PostgreSQL release notes",
+    originalMessage: "Please research the latest PostgreSQL release notes",
     decision: {
       shouldSearch: true,
       reason: "research_intent",
-      query: "Find recent PostgreSQL release notes",
+      query: "Please research the latest PostgreSQL release notes",
     },
   });
 
-  assert.equal(plan.queries[0].text, "Find recent PostgreSQL release notes");
+  assert.equal(plan.queries[0].text, "Please research the latest PostgreSQL release notes");
   assert.equal(plan.metadata.generatedBy, "fallback");
   assert.equal(plan.metadata.fallbackReason, "planner_unavailable");
 });
