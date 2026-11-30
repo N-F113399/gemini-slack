@@ -100,7 +100,7 @@ function normalizeGeneratedPlan(output, originalMessage) {
       id: "q1",
       text,
       intent: typeof first.intent === "string" && first.intent.trim()
-        ? first.intent.trim().slice(0, 80)
+        ? first.intent.trim().replace(/[^a-z0-9_-]/gi, "_").slice(0, 80)
         : "general_search",
       language,
       region,
