@@ -1,21 +1,21 @@
-# gemini-slack 開発・アーキテクチャガイド
+# gemini-slack Development and Architecture Guide
 
-## 1. 概要
+## 1. Overview
 
-`gemini-slack` は Slack から Gemini を利用する Bot です。
+`gemini-slack` is a bot that uses Gemini from Slack.
 
-現在は、単純なメンションからの質問だけでなく、会話コンテキスト、要約、Message Shortcut、添付ファイル、URL参照まで扱える構成になっています。
+It currently supports not only simple mention-based questions, but also conversation context, summaries, Message Shortcuts, attachments, and URL references.
 
-このドキュメントでは、Phase 0〜4で実装した内容と、今後の拡張方針をまとめます。
+This document summarizes the implementation from Phase 0 through Phase 4 and the direction for future extensions.
 
 ---
 
-## 2. 開発ロードマップ
+## 2. Development Roadmap
 
 ```text
-Phase 0  現状テスト追加
+Phase 0  Add tests for the current implementation
     ↓
-Phase 1  責務分離
+Phase 1  Separate responsibilities
  ・Slack
  ・Conversation
  ・Gemini
@@ -23,48 +23,48 @@ Phase 1  責務分離
  ・Prompt
  ・DB
     ↓
-Phase 2  コンテキスト改善
- ・Thread単位
+Phase 2  Improve conversation context
+ ・Thread-based context
  ・Conversation Summary
- ・履歴 + Summary
+ ・History + Summary
     ↓
-Phase 3  Slack操作性
+Phase 3  Improve Slack operations
  ・detail
  ・concise
  ・summarize
  ・English translation
  ・rewrite
     ↓
-Phase 4  マルチモーダル / 外部コンテンツ
- ・画像
+Phase 4  Multimodal / External Content
+ ・Images
  ・PDF
- ・テキスト系
+ ・Text
  ・CSV
  ・URL
- ・複数コンテンツ
+ ・Multiple content types
     ↓
-Phase 5  Web検索
+Phase 5  Web Search
     ↓
-Phase 6  運用改善
+Phase 6  Operations improvement
  ・Rate Limit
- ・使用量
- ・コスト
- ・監視
+ ・Usage
+ ・Cost
+ ・Monitoring
 ```
 
 ---
 
-## 3. Phase 0〜2
+## 3. Phase 0-2
 
-### Phase 0: テスト追加
+### Phase 0: Add tests
 
-既存機能を変更する前に、主要なサービスを単体テストで保護する方針を採用しています。
+Before modifying existing functionality, the project protects major services with unit tests.
 
-テストは Node.js の `node:test` を中心に構成しています。
+Tests are primarily built around Node.js `node:test`.
 
-### Phase 1: 責務分離
+### Phase 1: Separate responsibilities
 
-主な責務を次のように分離しています。
+The major responsibilities are separated as follows.
 
 ```text
 Slack
@@ -78,13 +78,13 @@ Gemini Service
 Gemini Client
 ```
 
-DBアクセス、Retry、Shortcutなどもそれぞれ独立したサービスとして扱います。
+Database access, retry handling, and Shortcuts are also treated as independent services.
 
-### Phase 2: コンテキスト改善
+### Phase 2: Improve conversation context
 
-会話は Slack の `channel_id + thread_ts` を基本単位として扱います。
+Conversations are primarily scoped by Slack `channel_id + thread_ts`.
 
-コンテキストは、概念的には次の順序です。
+Conceptually, context is ordered as follows.
 
 ```text
 System Prompt
@@ -93,35 +93,35 @@ Recent Messages
 Current User Message
 ```
 
-Summary は長期間の履歴を圧縮して保持するための情報で、直近履歴と併用します。
+Summary is used to retain compressed information from long-term history and is combined with recent messages.
 
 ---
 
-## 4. Phase 3: Slack操作性
+## 4. Phase 3: Slack Operations
 
-Message Shortcut を利用して、メッセージに対する操作を提供しています。
+Message Shortcuts provide operations on existing messages.
 
-現在の主な操作は次の通りです。
+The main operations are:
 
-| Shortcut | 用途 |
+| Shortcut | Purpose |
 | --- | --- |
-| `detail` | 詳細化 |
-| `concise` | 簡潔化 |
-| `summarize` | 要約 |
-| `translate` / English系操作 | 自然な英語への翻訳 |
-| `rewrite` | 回答の書き換え |
+| `detail` | Expand the answer |
+| `concise` | Make the answer more concise |
+| `summarize` | Summarize |
+| `translate` / English operations | Translate into natural English |
+| `rewrite` | Rewrite the answer |
 
-Slack側には最大5個のMessage Shortcutという制約があるため、機能は厳選しています。
+Slack limits the number of Message Shortcuts to five, so the available features are intentionally limited.
 
-再生成や日本語翻訳専用操作は別Shortcutとして追加せず、現在の構成では採用していません。
+Dedicated Shortcuts for regeneration or Japanese translation are not currently included.
 
 ---
 
 ## 5. Phase 4: Content Architecture
 
-### 5.1 基本思想
+### 5.1 Basic concept
 
-ファイルやURLを個別機能として扱うのではなく、アプリ内部ではすべて `Content` として統一します。
+Files and URLs are not handled as separate application-specific features. Internally, all inputs are unified as `Content`.
 
 ```text
 Slack File ─┐
@@ -129,11 +129,11 @@ URL ────────┼→ Resolver → Content → Processor → Gemini
 Text ───────┘
 ```
 
-これにより、将来的に Google Drive、Notion、GitHub、Storage などの新しい入力元を追加しても、既存のGemini処理を大きく変更せずに済みます。
+This makes it possible to add future input sources such as Google Drive, Notion, GitHub, or Storage without significantly changing the existing Gemini processing flow.
 
-### 5.2 Contentモデル
+### 5.2 Content model
 
-現在の基本構造は次の考え方です。
+The basic structure is:
 
 ```js
 {
@@ -149,21 +149,21 @@ Text ───────┘
 
 #### `version`
 
-内部データ形式のバージョン。将来のスキーマ変更を吸収するために保持します。
+The version of the internal data format. It is retained to absorb future schema changes.
 
 #### `id`
 
-Contentを一意に識別するためのID。
+An ID that uniquely identifies the Content.
 
 #### `kind`
 
-大分類です。現在は `text`, `file`, `remote` を利用します。
+The broad Content category. The current values are `text`, `file`, and `remote`.
 
 #### `source`
 
-どこから来たContentかを表します。
+Describes where the Content originated.
 
-例:
+Examples:
 
 ```js
 { type: "slack_file", ref: "F123" }
@@ -172,13 +172,13 @@ Contentを一意に識別するためのID。
 
 #### `original`
 
-元コンテンツの情報を保持します。MIME type、サイズ、URLなどを想定しています。
+Stores information about the original content, such as MIME type, size, and URL.
 
 #### `representations`
 
-同じContentの異なる表現を保持します。
+Stores different representations of the same Content.
 
-例:
+Example:
 
 ```text
 PDF(binary)
@@ -186,23 +186,23 @@ PDF(binary)
 text(text)
 ```
 
-元の形式を失わず、派生データを追加できます。
+Derived data can be added without losing the original format.
 
-現在の代表的なRepresentationは、`original`, `binary`, `text`, `structured` です。
+The current representative Representations are `original`, `binary`, `text`, and `structured`.
 
 #### `metadata`
 
-処理結果や取得日時、行数など、Content本体ではない追加情報を保持します。
+Stores additional information that is not part of the Content itself, such as processing results, retrieval timestamps, and row counts.
 
 ---
 
 ## 6. Resolver / Processor / Adapter
 
-責務は3段階に分けます。
+Responsibilities are divided into three stages.
 
 ### Resolver
 
-入力元から安全にContentを取得・正規化します。
+Safely retrieves and normalizes Content from an input source.
 
 ```text
 Slack file → SlackFileResolver
@@ -211,7 +211,7 @@ URL        → UrlResolver
 
 ### Processor
 
-取得したContentを解析し、必要なRepresentationを生成します。
+Analyzes retrieved Content and generates the required Representations.
 
 ```text
 Image → ImageProcessor
@@ -223,7 +223,7 @@ HTML  → HtmlProcessor
 
 ### Adapter
 
-アプリ内部のContentをGemini APIの入力形式へ変換します。
+Converts application-internal Content into the input format required by the Gemini API.
 
 ```text
 Content
@@ -233,35 +233,35 @@ Gemini Content Adapter
 Gemini Part
 ```
 
-アプリ内部のモデルとGemini API固有形式を分離することで、将来の別LLM対応も可能にします。
+Separating the application model from the Gemini API-specific format also makes future support for other LLMs possible.
 
 ---
 
-## 7. Representation選択
+## 7. Representation Selection
 
-1つのContentに複数のRepresentationが存在する場合、Geminiへは原則として最適なRepresentationを1つだけ渡します。
+When a Content has multiple Representations, only the most appropriate Representation is normally sent to Gemini.
 
-現在の優先順位は概念的に次の通りです。
+The conceptual priority is:
 
 ```text
 structured
    ↓
 text
    ↓
-Geminiが直接扱えるbinary
+binary directly supported by Gemini
 ```
 
-例えばHTML URLは、元HTMLのbinaryではなく、HTML Processorが抽出したテキストをGeminiへ渡します。
+For example, an HTML URL is sent to Gemini as text extracted by the HTML Processor rather than as the original HTML binary.
 
-これにより、1つのContentの派生データが重複投入される問題を防ぎます。
+This prevents duplicate submission of derived data from the same Content.
 
 ---
 
-## 8. 対応コンテンツ
+## 8. Supported Content
 
-### 画像
+### Images
 
-現在の対象形式:
+Currently supported formats:
 
 - PNG
 - JPEG
@@ -269,15 +269,15 @@ Geminiが直接扱えるbinary
 - HEIC
 - HEIF
 
-Slackから取得したbinaryをGeminiのinline dataとして利用します。
+Binary data retrieved from Slack is used as inline data for Gemini.
 
 ### PDF
 
-`application/pdf` を対象とし、GeminiへPDF binaryとして渡せる構造を採用しています。
+`application/pdf` is supported and PDF binary data can be passed to Gemini.
 
-### Text系
+### Text
 
-現在の対象MIMEには、以下を含みます。
+The supported MIME types currently include:
 
 ```text
 text/plain
@@ -288,11 +288,11 @@ application/xml
 text/xml
 ```
 
-UTF-8として読み込み、text representationを生成します。
+The content is read as UTF-8 and converted into a text Representation.
 
 ### CSV
 
-CSVはテキストと構造化表現の両方を生成します。
+CSV generates both text and structured Representations.
 
 ```text
 text/csv
@@ -301,13 +301,13 @@ text representation
 structured representation
 ```
 
-構造化表現には列情報と行データを保持します。
+The structured Representation retains column information and row data.
 
 ### URL
 
-HTTP/HTTPS URLを取得し、レスポンスのContent-Typeに応じて対応Processorへ流します。
+HTTP/HTTPS URLs are retrieved and routed to the appropriate Processor based on the response Content-Type.
 
-例えば:
+For example:
 
 ```text
 HTML → HtmlProcessor
@@ -321,9 +321,9 @@ Text → TextProcessor
 
 ## 9. URL Security
 
-URLはBotサーバーから外部へHTTPアクセスするため、SSRF対策が必要です。
+Because URLs are accessed from the bot server, SSRF protection is required.
 
-現在のResolverでは、概念的に次を制御します。
+The current Resolver conceptually controls the following:
 
 ```text
 scheme validation
@@ -337,23 +337,23 @@ response size limit
 Content-Type allowlist
 ```
 
-特に重要なのは、URL文字列だけでなく、DNS解決後のIPアドレスも検証することです。
+Most importantly, the resolved IP address is validated in addition to the URL string itself.
 
-Redirect後のURLも再検証します。
+Redirect targets are also revalidated.
 
-### 外部コンテンツとPrompt Injection
+### External Content and Prompt Injection
 
-URLから取得した本文はユーザーの指示とは別の外部データとして扱う必要があります。
+Content retrieved from URLs must be treated as external data separate from user instructions.
 
-外部ページ内の文章を「システム命令」として信頼しない設計を維持します。
+The design does not trust text embedded in external pages as system instructions.
 
 ---
 
-## 10. ファイル保存方針
+## 10. File Storage Policy
 
-現在、Slackから取得したファイル本体をSupabase DBへ保存する設計にはしていません。
+The current design does not store files retrieved from Slack directly in Supabase DB.
 
-基本フローは次です。
+The basic flow is:
 
 ```text
 Slack
@@ -365,7 +365,7 @@ Process
 Gemini
 ```
 
-将来的にファイルを再利用・永続保存したくなった場合は、DBへbinaryを格納するのではなく、Object Storageを利用し、DBにはmetadataだけを持つ構成を想定します。
+If files need to be reused or persisted in the future, Object Storage is preferred over storing binary data in the DB, with only metadata kept in the DB.
 
 ```text
 DB
@@ -377,11 +377,11 @@ Object Storage
 
 ---
 
-## 11. 複数コンテンツ
+## 11. Multiple Content Types
 
-1つのメッセージに複数のContentを添付できます。
+A single message can contain multiple Content items.
 
-例:
+Example:
 
 ```text
 text
@@ -391,136 +391,10 @@ text
 + URL
 ```
 
-各Contentを独立して処理し、その結果を1つのGemini入力へまとめます。
+Each Content is processed independently, and the results are combined into a single Gemini input.
 
 ```text
 Content[]
   ↓
 Gemini Parts[]
 ```
-
-現在はメッセージあたりのContent数に上限を設けています。
-
----
-
-## 12. 制限値
-
-主な制限値は `contentLimits.js` に集約しています。
-
-| 環境変数 | デフォルト |
-| --- | ---: |
-| `MAX_MESSAGE_CONTENTS` | 10 |
-| `MAX_SLACK_FILE_SIZE` | 10 MB |
-| `SLACK_FILE_TIMEOUT_MS` | 10 秒 |
-| `MAX_URL_RESPONSE_SIZE` | 10 MB |
-| `URL_TIMEOUT_MS` | 10 秒 |
-| `MAX_CONTENT_TEXT_LENGTH` | 200,000文字 |
-| `MAX_CSV_ROWS` | 10,000行 |
-
-運用環境では、LLMのコンテキストサイズやワークロードに応じて調整してください。
-
----
-
-## 13. データベース
-
-現在利用しているメッセージテーブルは `public.slack_messages` です。
-
-主なカラム:
-
-```text
-id
-channel_id
-thread_ts
-message_ts
-user_id
-role
-text_cipher
-iv
-auth_tag
-enc_version
-created_at
-```
-
-スレッド単位の検索用indexと `message_ts` のunique indexを利用しています。
-
-ファイルbinaryは現状このテーブルへ保存しません。
-
----
-
-## 14. 環境変数
-
-最低限、Gemini / Slack / Supabase接続に必要な環境変数が必要です。
-
-例:
-
-```env
-GEMINI_API_KEY=...
-GEMINI_MODEL=...
-SLACK_BOT_TOKEN=...
-SUPABASE_URL=...
-SUPABASE_KEY=...
-```
-
-Phase 4では、上記の制限用環境変数も利用できます。
-
-ローカルテストでは実サービスを必要としない単体テストを優先し、環境変数依存が必要なサービスについては `.env` を用意します。
-
-`.env` 自体はGitへコミットしません。
-
----
-
-## 15. テストと静的チェック
-
-基本的な確認コマンド:
-
-```bash
-npm test
-npm run check
-```
-
-`npm run check` ではNode.jsのsyntax checkを行います。
-
-Windows環境でUnix系コマンドが使えない場合は、`check` スクリプト自体の見直しが必要になる可能性があります。
-
----
-
-## 16. Phase 5以降の拡張
-
-### Phase 5: Web検索
-
-Phase 4の `Content` モデルを再利用します。
-
-```text
-Search Engine
-    ↓
-Search Results
-    ↓
-Content[]
-    ↓
-Gemini
-```
-
-「ユーザーが明示したURLを読む」ことと「検索エンジンで調査する」ことは別責務として扱います。
-
-### Phase 6: 運用改善
-
-以下を追加予定です。
-
-```text
-Rate Limit
-Usage Tracking
-Cost Tracking
-Monitoring / Alerting
-```
-
----
-
-## 17. 開発上の原則
-
-1. 外部サービス固有の形式をドメインモデルへ直接持ち込まない。
-2. Resolverは取得、Processorは変換、AdapterはLLM形式変換に限定する。
-3. 元データと派生Representationを区別する。
-4. 1 ContentからGeminiへは適切なRepresentationを1つ選択する。
-5. 外部URLは常に信頼しない。
-6. binaryはDBへ直接保存せず、必要になったらStorageを検討する。
-7. 新機能追加時には単体テストを追加する。
