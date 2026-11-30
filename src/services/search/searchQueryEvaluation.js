@@ -52,6 +52,9 @@ export function evaluateSearchQualityCase({ testCase, plan, searchResponse = nul
     plan.queries.some(query => group.requiredTerms.every(term => includesTerm(query.text, term)))
   ));
   const queryKeys = plan.queries.map(query => normalizeText(query.text));
+  const queryLengths = plan.queries.map(query => Array.from(query.text || "").length);
+  const totalQueryLength = queryLengths.reduce((sum, length) => sum + length, 0);
+  const averageQueryLength = queryLengths.length > 0 ? totalQueryLength / queryLengths.length : 0;
   const duplicateQueryCount = queryKeys.length - new Set(queryKeys).size;
   const maxQueries = testCase.maxQueries || 3;
   const queryTermCoverage = ratio(matchedQueryTerms.length, requiredQueryTerms.length);
@@ -114,6 +117,8 @@ export function evaluateSearchQualityCase({ testCase, plan, searchResponse = nul
   return {
     caseId: testCase.id,
     queryCount: plan.queries.length,
+    totalQueryLength,
+    averageQueryLength: round(averageQueryLength),
     maxQueries,
     queryCountWithinLimit,
     duplicateQueryCount,
