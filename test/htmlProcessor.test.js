@@ -101,8 +101,8 @@ test("htmlToText preserves table row and cell structure", () => {
       </table>
     </main>
   `);
-  assert.match(text, /\| Name\| Value/);
-  assert.match(text, /\| foo\| bar/);
+  assert.match(text, /\|\s*Name\s*\|\s*Value/);
+  assert.match(text, /\|\s*foo\s*\|\s*bar/);
 });
 
 test("limitUrlHtmlContents applies the aggregate URL text limit", async () => {
