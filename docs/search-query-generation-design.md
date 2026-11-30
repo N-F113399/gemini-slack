@@ -328,10 +328,16 @@ This phase directly addresses the current issue: the provider receives a focused
 
 ### Phase B — Query decomposition and aggregation
 
-- Enable up to three focused queries for complex, multi-intent requests.
-- Add bounded execution, result aggregation, URL deduplication, and query provenance.
-- Preserve existing evidence selection and citation interfaces where possible.
-- Add tests for concurrency limits, result caps, and deduplication.
+Implemented on `feature/search-query-decomposition`:
+
+- Generate up to three focused queries for independent information needs.
+- Deduplicate near-identical generated query strings before execution.
+- Execute through the existing SearchService with a maximum concurrency of two.
+- Preserve partial results when an individual query fails; fail the search only when every query fails.
+- Aggregate provider usage and query-level diagnostics.
+- Deduplicate results by normalized URL, merge useful evidence, and retain query IDs/intents as provenance.
+- Cap the aggregate at fifteen results while preserving the existing SearchResponse shape for downstream evidence selection and citation handling.
+- Add tests for decomposition, query bounds, concurrency, URL normalization, provenance, partial failures, and result caps.
 
 ### Phase C — Quality evaluation and tuning
 
