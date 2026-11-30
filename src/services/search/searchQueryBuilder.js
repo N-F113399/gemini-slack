@@ -38,7 +38,7 @@ function cleanDirectQuery(text) {
   return text
     .trim()
     .replace(/^(?:search|web search)\s*:?\s*/i, "")
-    .replace(/(?:について)?(?:調べて|検索して|確認して|教えて|探して)[。.!！?？]*$/u, "")
+    .replace(/(?:を|について)?(?:調べて|検索して|確認して|教えて|探して)[。.!！?？]*$/u, "")
     .replace(/\b(?:please\s+)?(?:search\s+for|look\s+up|find\s+out)\s*$/i, "")
     .replace(/[。！？?]+$/u, "")
     .trim();
