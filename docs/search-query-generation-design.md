@@ -341,11 +341,15 @@ Implemented on `feature/search-query-decomposition`:
 
 ### Phase C — Quality evaluation and tuning
 
-- Build a fixed evaluation set from representative real-world query patterns, with private or sensitive details removed.
-- Evaluate intent/entity/constraint preservation and retrieved-result relevance.
-- Compare direct queries with LLM-generated queries.
-- Measure planner latency, token cost, provider usage, and end-to-end answer quality.
-- Tune heuristics and prompts based on observed failures rather than subjective impressions.
+Implemented evaluation tooling:
+
+- Add a fixed, privacy-safe evaluation set covering local Japanese discovery, multi-intent travel research, technical release/compatibility research, AI coding-tool pricing comparisons, and GPU comparisons.
+- Add deterministic metrics for required-term preservation, information-group coverage, query duplication, query-count bounds, result-term coverage, expected-domain coverage, and URL uniqueness.
+- Add a live Gemini evaluation runner that reports planning mode, fallback count, latency, and token usage.
+- Add an optional live retrieval mode that records provider usage and representative result URLs/snippets for manual relevance review.
+- Keep live evaluation outside CI to avoid paid API calls and nondeterministic tests.
+
+The metrics are diagnostic proxies. Human review of returned URLs and snippets remains necessary before tuning prompts or heuristics. Compare direct and LLM paths using the same evaluation set and record both relevance observations and latency/token costs.
 
 ## 13. Acceptance criteria
 
