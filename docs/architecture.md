@@ -435,3 +435,28 @@ The Query Builder keeps the original user message unchanged for answer generatio
 The Query Executor runs at most two queries concurrently, caps the plan at three queries and the aggregate at fifteen results, tolerates partial failures, deduplicates canonicalized URLs, and retains query IDs/intents on each result. All requests continue through SearchService so provider fallback and usage tracking remain active.
 
 Set `SEARCH_QUERY_GENERATION_ENABLED=false` to disable the additional Gemini planning call. In that mode, the search flow uses the deterministic fallback query. The default is enabled.
+
+
+## 13. Search Quality Evaluation
+
+A curated evaluation set lives in `test/fixtures/searchQueryEvaluationCases.js`. It covers Japanese local discovery, multi-intent travel research, technical version/compatibility research, AI coding-tool comparisons, and GPU comparisons.
+
+Run the live query-planning evaluation:
+
+```bash
+npm run evaluate:search:plan
+```
+
+This calls Gemini to generate query plans and reports term preservation, information-group coverage, duplicate queries, fallback usage, planner latency, and token usage. It does not call a web-search provider.
+
+Run the query-and-retrieval evaluation:
+
+```bash
+npm run evaluate:search
+```
+
+This additionally calls the configured search provider(s), reports result-term coverage, expected-domain coverage where configured, URL uniqueness, provider usage, and representative result URLs/snippets for manual review.
+
+Both commands require `GEMINI_API_KEY`. The retrieval mode also requires at least one configured search provider API key. These commands make live API calls and may incur usage charges; they are intentionally excluded from CI.
+
+The metrics are diagnostic proxies, not a substitute for human relevance assessment. In particular, lexical term coverage can miss semantically relevant results and can overrate results that merely repeat query terms. Use the returned URLs and snippets for manual relevance review before changing the planner prompt or routing heuristics.
