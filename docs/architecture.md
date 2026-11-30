@@ -415,20 +415,23 @@ Search Decision
     ↓
 Search Query Builder
   ├─ Direct keyword query
-  ├─ Gemini-generated query
+  ├─ Gemini-generated focused queries (up to 3)
   └─ Deterministic fallback
     ↓
-SearchService
+Bounded Query Executor (concurrency: 2)
+  ├─ SearchService per query
+  ├─ Partial-failure handling
+  └─ URL deduplication + query provenance
     ↓
-Tavily / Exa / You.com
+Aggregated SearchResponse
     ↓
 Evidence Selection / Attribution
     ↓
 Gemini Answer
 ```
 
-The Query Builder keeps the original user message unchanged for answer generation while producing a concise search query with query language, optional region, freshness, and domain filters.
+The Query Builder keeps the original user message unchanged for answer generation while producing up to three concise queries, each with its own intent, language, optional region, freshness, and domain filters. Independent information needs are searched separately rather than concatenated into one provider query.
 
-The first implementation generates one query per request. Multi-intent decomposition and bounded result aggregation are planned as a later enhancement.
+The Query Executor runs at most two queries concurrently, caps the plan at three queries and the aggregate at fifteen results, tolerates partial failures, deduplicates canonicalized URLs, and retains query IDs/intents on each result. All requests continue through SearchService so provider fallback and usage tracking remain active.
 
 Set `SEARCH_QUERY_GENERATION_ENABLED=false` to disable the additional Gemini planning call. In that mode, the search flow uses the deterministic fallback query. The default is enabled.
