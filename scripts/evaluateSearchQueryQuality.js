@@ -1,0 +1,123 @@
+import "dotenv/config";
+import { SEARCH_QUERY_EVALUATION_CASES } from "../test/fixtures/searchQueryEvaluationCases.js";
+import { decideSearch } from "../src/services/search/searchDecision.js";
+import { buildSearchQueryPlan, SEARCH_QUERY_SYSTEM_PROMPT } from "../src/services/search/searchQueryBuilder.js";
+import { executeSearchQueryPlan } from "../src/services/search/searchQueryExecutor.js";
+import { evaluateSearchQualityCase } from "../src/services/search/searchQueryEvaluation.js";
+import { generate } from "../src/services/gemini/geminiService.js";
+import { createConfiguredSearchService } from "../src/services/search/searchServiceFactory.js";
+
+const planOnly = process.argv.includes("--plan-only");
+
+if (!process.env.GEMINI_API_KEY) {
+  throw new Error("GEMINI_API_KEY is required to run the live query-planning evaluation");
+}
+
+const searchService = planOnly ? null : createConfiguredSearchService();
+if (!planOnly && !searchService) {
+  throw new Error("No search provider is configured. Set the provider API key or pass --plan-only.");
+}
+
+const caseResults = [];
+
+for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
+  const decision = decideSearch(testCase.message);
+  if (!decision.shouldSearch) {
+    caseResults.push({
+      caseId: testCase.id,
+      error: "Search decision did not trigger for this evaluation case",
+      decision,
+    });
+    continue;
+  }
+
+  const plannerStartedAt = Date.now();
+  let plannerUsage = null;
+  const plan = await buildSearchQueryPlan({
+    originalMessage: testCase.message,
+    decision,
+    generateQueryPlan: async ({ originalMessage }) => {
+      const generated = await generate({
+        systemPrompt: SEARCH_QUERY_SYSTEM_PROMPT,
+        contents: [{ parts: [{ text: JSON.stringify({ userRequest: originalMessage }) }] }],
+      });
+      plannerUsage = generated.usage || null;
+      return generated.text;
+    },
+  });
+  const plannerLatencyMs = Date.now() - plannerStartedAt;
+
+  let searchResponse = null;
+  let retrievalError = null;
+  if (searchService) {
+    try {
+      searchResponse = await executeSearchQueryPlan({
+        plan,
+        searchService,
+        maxResultsPerQuery: 5,
+        maxTotalResults: 15,
+        concurrency: 2,
+      });
+    } catch (error) {
+      retrievalError = error?.message || "Search failed";
+    }
+  }
+
+  const metrics = evaluateSearchQualityCase({ testCase, plan, searchResponse });
+  caseResults.push({
+    caseId: testCase.id,
+    description: testCase.description,
+    planningMode: plan.metadata.generatedBy,
+    fallbackReason: plan.metadata.fallbackReason || null,
+    plannerLatencyMs,
+    plannerTokens: {
+      input: plannerUsage?.promptTokenCount ?? plannerUsage?.inputTokenCount ?? null,
+      output: plannerUsage?.candidatesTokenCount ?? plannerUsage?.outputTokenCount ?? null,
+      total: plannerUsage?.totalTokenCount ?? null,
+    },
+    queries: plan.queries,
+    metrics,
+    retrievalError,
+    search: searchResponse ? {
+      provider: searchResponse.provider.name,
+      usage: searchResponse.usage,
+      metadata: searchResponse.metadata,
+      results: searchResponse.results.slice(0, 5).map(result => ({
+        title: result.source.title,
+        url: result.source.url,
+        highlights: result.evidence.highlights.slice(0, 2),
+        snippet: result.evidence.snippet,
+        queryIds: result.metadata.queryIds || [],
+      })),
+    } : null,
+  });
+}
+
+const validMetrics = caseResults.map(result => result.metrics).filter(Boolean);
+const average = values => {
+  const available = values.filter(value => typeof value === "number");
+  return available.length > 0
+    ? Math.round((available.reduce((sum, value) => sum + value, 0) / available.length) * 1000) / 1000
+    : null;
+};
+
+const report = {
+  generatedAt: new Date().toISOString(),
+  mode: planOnly ? "plan-only" : "query-and-retrieval",
+  caseCount: SEARCH_QUERY_EVALUATION_CASES.length,
+  completedCaseCount: validMetrics.length,
+  aggregate: {
+    averagePlanScore: average(validMetrics.map(metrics => metrics.planScore)),
+    averageQueryTermCoverage: average(validMetrics.map(metrics => metrics.queryTermCoverage)),
+    averageQueryGroupCoverage: average(validMetrics.map(metrics => metrics.queryGroupCoverage)),
+    averageRetrievalScore: average(validMetrics.map(metrics => metrics.retrieval?.retrievalScore ?? null)),
+    fallbackCount: caseResults.filter(result => result.planningMode === "fallback").length,
+    retrievalFailureCount: caseResults.filter(result => result.retrievalError).length,
+    totalPlannerLatencyMs: caseResults.reduce((sum, result) => sum + (result.plannerLatencyMs || 0), 0),
+    totalPlannerInputTokens: caseResults.reduce((sum, result) => sum + (result.plannerTokens?.input || 0), 0),
+    totalPlannerOutputTokens: caseResults.reduce((sum, result) => sum + (result.plannerTokens?.output || 0), 0),
+  },
+  cases: caseResults,
+};
+
+console.log(JSON.stringify(report, null, 2));
