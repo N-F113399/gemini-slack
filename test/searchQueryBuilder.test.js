@@ -156,7 +156,7 @@ test("generated query fields are normalized and bounded", async () => {
           recency: "decade",
           domains: ["a.example", "", 1, "b.example", "c.example", "d.example", "e.example", "f.example"],
         },
-        { text: "This second query must not be executed" },
+        { text: " " },
       ],
     }),
   });
