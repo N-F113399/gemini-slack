@@ -1,16 +1,16 @@
-# URL HTML本文抽出・Gemini入力最適化 設計案
+# URL HTML Content Extraction and Gemini Input Optimization Design
 
-## 1. 目的
+## 1. Purpose
 
-外部URLのHTMLをGeminiへ渡す際、ページ全体に含まれるナビゲーション、広告、フッター、スクリプト等の不要情報を減らし、回答に必要な本文を維持しながら入力トークン数とGemini処理時間を抑える。
+When passing external URL HTML to Gemini, reduce unnecessary information such as navigation, advertisements, footers, and scripts while preserving the content required for answers, thereby reducing input token usage and Gemini processing time.
 
-今回の主な改善対象はURL取得時間ではなく、取得済みHTMLをGemini入力へ変換する処理と、その入力サイズである。
+The primary optimization target is not URL retrieval time, but the processing that converts retrieved HTML into Gemini input and the resulting input size.
 
-## 2. 現状
+## 2. Current State
 
-対象ブランチ: `phase4/content-foundation`
+Target branch: `phase4/content-foundation`
 
-主な対象ファイル:
+Primary target files:
 
 - `src/services/content/processors/htmlProcessor.js`
 - `src/services/content/contentLimits.js`
@@ -18,58 +18,58 @@
 - `src/services/content/adapters/geminiContentAdapter.js`
 - `src/services/gemini/geminiService.js`
 
-### 2.1 現行HTML処理
+### 2.1 Current HTML processing
 
-現行の `htmlProcessor.js` は、正規表現で `script`、`style`、`noscript`、タグ等を除去してテキスト化している。
+The current `htmlProcessor.js` converts HTML to text by removing `script`, `style`, `noscript`, tags, and other elements with regular expressions.
 
-問題点:
+Problems:
 
-- DOM構造を解析せず、本文領域を特定していない
-- ナビゲーション、サイドバー、広告、Cookie同意UI、フッター等が残り得る
-- 見出し、コードブロック、表等の構造を十分に保持できない
-- 共通の `maxTextLength`（現状200,000文字）がHTMLにも適用される
+- It does not analyze the DOM structure or identify the main content area.
+- Navigation, sidebars, advertisements, cookie-consent UI, footers, and similar content may remain.
+- Headings, code blocks, tables, and other structures are not sufficiently preserved.
+- The common `maxTextLength` limit (currently 200,000 characters) also applies to HTML.
 
-### 2.2 現在確認できている実測値
+### 2.2 Currently observed measurements
 
-Render上のLaravel URL取得ログ:
+Render Laravel URL retrieval log:
 
-- 取得HTMLサイズ: 1,723,989 bytes
-- URL取得完了時間: 約353ms
-- Gemini入力トークン: 44,619
-- Gemini出力トークン: 128
+- Retrieved HTML size: 1,723,989 bytes
+- URL retrieval completion time: approximately 353 ms
+- Gemini input tokens: 44,619
+- Gemini output tokens: 128
 
-44,619 tokensにはシステムプロンプト、会話履歴、その他の入力も含まれ得るため、URL本文だけのトークン数とは断定できない。改修後はURL本文の文字数とGemini全体の入力トークン数を併せて記録し、寄与を評価する。
+The 44,619 tokens may include the system prompt, conversation history, and other inputs, so this value cannot be attributed solely to the URL content. After the change, URL text length and total Gemini input tokens should both be recorded to evaluate the contribution.
 
-## 3. 基本方針
+## 3. Basic Policy
 
-- URL取得、DNS検証、SSRF対策、リダイレクト制御は変更しない。
-- HTML取得後の本文抽出処理を独立して改善する。
-- HTML以外（PDF、画像、CSV、一般テキスト）の処理には影響させない。
-- 抽出品質を優先し、単純な文字数削減だけを目的にしない。
-- 抽出結果のサイズ・処理時間・抽出方式をログで計測する。
-- 本文抽出に失敗した場合も、可能な範囲で安全なフォールバックを行う。
+- Do not change URL retrieval, DNS validation, SSRF protection, or redirect control.
+- Improve the content extraction process after HTML retrieval independently.
+- Do not affect processing of non-HTML content such as PDF, images, CSV, or general text.
+- Prioritize extraction quality rather than optimizing only for character reduction.
+- Measure extracted content size, processing time, and extraction method in logs.
+- Provide a safe fallback where possible when main-content extraction fails.
 
-## 4. HTML解析方式
+## 4. HTML Parsing Approach
 
-### 4.1 採用案
+### 4.1 Proposed approach
 
-CheerioによるDOM解析と、独自の本文抽出ルールを採用する。
+Use DOM parsing with Cheerio and custom main-content extraction rules.
 
-記事抽出に特化したReadabilityも候補だが、対象URLにはニュース記事だけでなく、WikipediaやLaravel公式ドキュメントのような技術文書も含まれる。コードブロック、見出し、リスト、表などを扱うため、DOM構造を制御できる方式を優先する。
+Readability is another candidate, but target URLs include not only news articles but also technical documents such as Wikipedia and Laravel documentation. Because code blocks, headings, lists, tables, and similar structures need to be handled, an approach that allows direct DOM control is preferred.
 
-### 4.2 抽出処理の流れ
+### 4.2 Extraction flow
 
-1. HTML文字列をDOMとして解析する。
-2. 明らかに不要な要素を除去する。
-3. 本文候補領域を優先順位に従って選択する。
-4. 本文候補から構造を維持してテキスト化する。
-5. 空白・改行を正規化する。
-6. URL専用の文字数上限を適用する。
-7. 抽出メタデータをContentのmetadataへ付与する。
+1. Parse the HTML string as a DOM.
+2. Remove clearly unnecessary elements.
+3. Select the main-content candidate according to priority.
+4. Convert the selected candidate to text while preserving structure.
+5. Normalize whitespace and line breaks.
+6. Apply the URL-specific character limit.
+7. Attach extraction metadata to the Content metadata.
 
-### 4.3 不要要素の除去
+### 4.3 Removing unnecessary elements
 
-まず次の要素を除去する。
+First remove:
 
 - `script`
 - `style`
@@ -82,302 +82,300 @@ CheerioによるDOM解析と、独自の本文抽出ルールを採用する。
 - `select`
 - `textarea`
 
-加えて、次のような意味的領域・属性を持つ要素を除去候補とする。
+Also consider removing elements representing the following semantic regions or attributes:
 
 - `nav`
 - `[role="navigation"]`
 - `[role="complementary"]`
 - `[aria-hidden="true"]`
-- 広告、Cookie同意、共有ボタン、関連記事、サイドバー等を示すclass/id
+- class/id values indicating advertisements, cookie consent, share buttons, related content, sidebars, and similar UI
 
-class/idによる除去はサイトごとの差異が大きいため、汎用的なキーワードルールに限定する。本文を誤って削除する可能性があるため、広範囲な正規表現による一括削除は避ける。
+Class/id-based removal varies significantly between sites, so it should be limited to generic keyword rules. Avoid broad regular-expression deletion because it may accidentally remove main content.
 
-`header` や `footer` は記事タイトルや本文情報を含む場合があるため、タグ名だけを理由に無条件で削除しない。
+Do not unconditionally remove `header` or `footer` solely based on tag name because they may contain article titles or relevant content.
 
-### 4.4 本文候補の選択
+### 4.4 Main-content candidate selection
 
-次の順序で本文領域を探索する。
+Search for content regions in this order:
 
 1. `[itemprop="articleBody"]`
 2. `main`
 3. `[role="main"]`
 4. `article`
-5. `body`（フォールバック）
+5. `body` (fallback)
 
-候補が複数ある場合は、空でないことを確認し、テキスト量等を用いて候補を選ぶ。本文候補が見つからない場合は、不要要素を除去したbody全体を使用する。
+When multiple candidates exist, confirm that they are non-empty and select a candidate using text length and other signals. If no main-content candidate is found, use the body after unnecessary elements have been removed.
 
-抽出方式は次の値で記録する。
+Record the extraction method using values such as:
 
 - `article`
 - `main`
 - `role_main`
 - `body_fallback`
 
-### 4.5 テキスト化と構造保持
+### 4.5 Text conversion and structure preservation
 
-以下の構造は、可能な範囲でテキスト表現に残す。
+Preserve the following structures in text form where possible:
 
-- 見出し: 見出しレベルが分かる表現
-- 段落: 段落間に改行
-- リスト: 項目ごとに改行・箇条書き
-- 表: 行・列の情報を失いにくいテキスト表現
-- コードブロック: 前後の本文と区別できる表現
-- リンク: 原則としてリンクテキストを残す。必要に応じてリンク先URLも残すが、ページ内の全リンクを無条件に列挙しない
+- Headings: preserve enough information to identify heading levels.
+- Paragraphs: insert line breaks between paragraphs.
+- Lists: preserve line breaks and list items.
+- Tables: use a text representation that minimizes loss of row/column information.
+- Code blocks: keep them distinguishable from surrounding text.
+- Links: generally retain link text. Link URLs may be retained when necessary, but do not enumerate every link on the page unconditionally.
 
-HTML属性やCSS、JavaScriptの内容はGeminiに渡さない。
+Do not pass HTML attributes, CSS, or JavaScript content to Gemini.
 
-## 5. サイズ制限
+## 5. Size Limits
 
-### 5.1 初期値案
+### 5.1 Initial values
 
-HTML URLコンテンツ専用の上限を設ける。
+Introduce limits specifically for HTML URL content.
 
-| 制限 | 初期値 | 目的 |
+| Limit | Initial value | Purpose |
 | --- | ---: | --- |
-| URL単位の抽出後テキスト上限 | 30,000文字 | 1 URLによる入力占有を防ぐ |
-| URL複数件の合計上限 | 50,000文字 | 複数URL時の入力肥大化を防ぐ |
+| Per-URL extracted text limit | 30,000 characters | Prevent a single URL from consuming excessive input space |
+| Combined limit for multiple URLs | 50,000 characters | Prevent input growth when multiple URLs are provided |
 
-これらは初期値であり、実測と回答品質の確認後に調整する。
+These are initial values and should be adjusted after measurement and answer-quality evaluation.
 
-既存の `MAX_CONTENT_TEXT_LENGTH` / `maxTextLength` はPDFや一般テキスト等にも関係するため、今回HTML URL専用の制限を追加し、既存の共通上限は変更しない。
+Existing `MAX_CONTENT_TEXT_LENGTH` / `maxTextLength` also applies to PDFs and general text. Add HTML URL-specific limits without changing the existing common limit.
 
-### 5.2 切り詰め方法
+### 5.2 Truncation method
 
-単純な先頭N文字での切り詰めは避ける。
+Avoid simple first-N-character truncation.
 
-- 見出し・段落・コードブロック等のまとまりを単位にする。
-- 上限を超える直前の完全なブロックまでを優先する。
-- 1ブロックが上限を超える場合は、そのブロック内で安全に切り詰める。
-- 切り詰めが発生したことをmetadataとログに記録する。
+- Use units such as headings, paragraphs, and code blocks.
+- Prefer complete blocks up to the point immediately before the limit.
+- If a single block exceeds the limit, truncate safely within that block.
+- Record truncation in metadata and logs.
 
-URL複数件の合計上限は、URLの順序を維持しながら適用する。上限に達したURLや残り文字数が不足するURLについては、処理結果に切り詰め情報を付与する。入力自体を黙って破棄しない。
+Apply the combined URL limit while preserving URL order. Add truncation information to results for URLs that reach the limit or have insufficient remaining capacity. Do not silently discard the input itself.
 
-### 5.3 文字数とトークン数
+### 5.3 Characters and tokens
 
-文字数はトークン数の厳密な代替指標ではない。特に日本語・コード・URLではトークン化効率が異なるため、Geminiレスポンスの `promptTokenCount` を最終的な評価指標とする。
+Character count is not an exact substitute for token count. Tokenization efficiency differs particularly for Japanese, code, and URLs, so Gemini's `promptTokenCount` should be the final evaluation metric.
 
-## 6. Contentモデルとの接続
+## 6. Integration with the Content Model
 
-既存のContentモデルとGemini adapterの責務を維持する。
+Maintain the existing responsibilities of the Content model and Gemini adapter.
 
-- `htmlProcessor.js` がHTMLからtext representationを生成する。
-- URL専用上限はHTML処理経路に適用する。
-- Gemini adapterは既存どおりtext representationをGemini partへ変換する。
-- URLの元データや既存metadataを不用意に破壊しない。
+- `htmlProcessor.js` generates a text representation from HTML.
+- The URL-specific limit is applied within the HTML processing path.
+- The Gemini adapter continues to convert the text representation into a Gemini part.
+- Do not unnecessarily destroy the original URL data or existing metadata.
 
-URL合計上限の適用位置は、URLごとのprocessor実行後、Geminiへ渡すcontentsを組み立てる段階とする。Slackファイル由来のテキストやPDF等にURL専用上限を誤適用しないこと。
+Apply the combined URL limit after per-URL processors have run and while assembling the contents passed to Gemini. Do not accidentally apply the URL-specific limit to text from Slack files or to PDFs.
 
-## 7. ログ・計測
+## 7. Logging and Measurement
 
-URLごとに以下のメタデータを記録する。
+Record the following metadata for each URL.
 
-| 項目 | 説明 |
+| Field | Description |
 | --- | --- |
-| `originalHtmlBytes` | 取得HTMLのbyte数 |
-| `extractedTextLength` | 本文抽出直後の文字数 |
-| `finalTextLength` | 上限適用後の文字数 |
-| `truncated` | 切り詰め有無 |
+| `originalHtmlBytes` | Byte size of retrieved HTML |
+| `extractedTextLength` | Character count immediately after main-content extraction |
+| `finalTextLength` | Character count after applying limits |
+| `truncated` | Whether truncation occurred |
 | `extractionMethod` | article/main/role_main/body_fallback |
-| `processingTimeMs` | HTML解析・抽出処理時間 |
+| `processingTimeMs` | HTML parsing and extraction time |
 
-Gemini側の既存ログにある以下も利用する。
+Also use existing Gemini logs for:
 
 - `inputTokens`
 - `outputTokens`
 - `totalTokens`
-- Geminiリクエスト処理時間
+- Gemini request processing time
 
-本文、HTML全体、認証情報等の機密情報はログへ出力しない。ログはメタデータに限定する。
+Do not log sensitive information such as the full content, full HTML, or credentials. Limit logs to metadata.
 
-## 8. エラー・フォールバック
+## 8. Errors and Fallbacks
 
-- HTML解析に失敗した場合、現行の正規表現ベース変換をフォールバックとして残すか、同等の安全なbodyテキスト化へフォールバックする。
-- 本文候補が見つからない場合はbody全体を使用する。
-- 抽出後のテキストが空の場合は既存のContentErrorの扱いに合わせる。
-- 上限超過はエラーにせず、切り詰め情報を付与して処理を継続する。
-- 巨大HTMLの解析負荷については、既存のURLレスポンスサイズ上限を維持する。必要であれば別途CPU処理時間の計測・制御を検討する。
+- If HTML parsing fails, retain the current regular-expression-based conversion as a fallback or use an equivalent safe body-text conversion.
+- If no main-content candidate is found, use the full body.
+- If extracted text is empty, follow the existing ContentError handling.
+- Treat exceeding the limit as non-fatal: attach truncation information and continue processing.
+- Maintain the existing URL response-size limit for large HTML parsing workloads. If necessary, consider CPU-time measurement/control separately.
 
-## 9. テスト方針
+## 9. Test Strategy
 
-### 9.1 HTML抽出テスト
+### 9.1 HTML extraction tests
 
-| ケース | 期待結果 |
+| Case | Expected result |
 | --- | --- |
-| 一般的な記事HTML | 記事本文を抽出する |
-| Wikipedia形式 | 本文を残し、ナビゲーション等を除去する |
-| Laravel等の技術ドキュメント | 見出し、コード、リストを維持する |
-| `main` / `article` がないHTML | body fallbackで抽出する |
-| 複数の本文候補 | 空でない妥当な候補を選択する |
-| script/style/noscriptを含むHTML | 内容を出力しない |
-| class/idに広告等を含む要素 | 対象要素を除去する |
-| 不正・空HTML | 既存エラー方針に従う |
+| Typical article HTML | Extract the article body |
+| Wikipedia-style HTML | Preserve main content and remove navigation |
+| Technical documentation such as Laravel | Preserve headings, code, and lists |
+| HTML without `main` / `article` | Extract using body fallback |
+| Multiple main-content candidates | Select a valid non-empty candidate |
+| HTML containing script/style/noscript | Do not output their contents |
+| Element with advertisement-like class/id | Remove the target element |
+| Invalid or empty HTML | Follow the existing error policy |
 
-### 9.2 サイズ制限テスト
+### 9.2 Size-limit tests
 
-- URL単位上限未満では切り詰めない。
-- URL単位上限超過ではブロック境界を考慮して切り詰める。
-- 複数URLの合計が上限を超える場合、合計上限を守る。
-- URLの順序を維持する。
-- URL由来ではないPDF・テキスト等にURL専用上限を適用しない。
-- 切り詰めmetadataとログ情報が正しい。
+- Do not truncate below the per-URL limit.
+- Truncate above the per-URL limit while respecting block boundaries.
+- Enforce the combined limit when multiple URLs exceed it.
+- Preserve URL order.
+- Do not apply the URL-specific limit to non-URL PDFs, text, and similar content.
+- Verify truncation metadata and log information.
 
-### 9.3 回帰テスト
+### 9.3 Regression tests
 
-- 既存のURL Resolverテストが通る。
-- SSRF対策、DNS検証、リダイレクト検証に変更がない。
-- PDF、画像、CSV、Slack添付ファイルの処理が変わらない。
-- Gemini adapterの既存入力形式が変わらない。
+- Existing URL Resolver tests pass.
+- SSRF protection, DNS validation, and redirect validation remain unchanged.
+- PDF, image, CSV, and Slack attachment processing remains unchanged.
+- Existing Gemini adapter input formats remain unchanged.
 
-## 10. 効果測定・受け入れ基準
+## 10. Effect Measurement and Acceptance Criteria
 
-改修前後で同じURL・同じSlackメッセージ条件を使って比較する。
+Compare the same URLs and Slack message conditions before and after the change.
 
-対象URL:
+Target URLs:
 
-- Laravel公式ドキュメント
+- Laravel official documentation
 - Wikipedia
-- 一般的な記事ページ
+- Typical article pages
 
-比較項目:
+Comparison metrics:
 
 - HTML bytes
-- 抽出後文字数
-- Gemini入力トークン数
-- Gemini処理時間
-- 抽出本文に重要情報が残っているか
-- 回答品質に明らかな劣化がないか
+- Extracted character count
+- Gemini input token count
+- Gemini processing time
+- Whether important information remains in the extracted content
+- Whether answer quality shows any obvious degradation
 
-受け入れ基準:
+Acceptance criteria:
 
-1. 不要なナビゲーション・広告等が抽出結果から除去される。
-2. 見出し・コード・リスト等の重要な構造が保持される。
-3. URL単位・合計の文字数上限を守る。
-4. Gemini入力トークン数が改修前より減少することを実測で確認する。
-5. 回答に必要な本文情報の欠落がないことをテストページで確認する。
-6. 既存のURL取得・SSRF対策・他形式のコンテンツ処理に回帰がない。
+1. Unnecessary navigation, advertisements, and similar content are removed from extraction results.
+2. Important structures such as headings, code, and lists are preserved.
+3. Per-URL and combined character limits are enforced.
+4. A measurable reduction in Gemini input tokens is confirmed compared with the previous implementation.
+5. Test pages confirm that required information is not missing from extracted content.
+6. No regression occurs in existing URL retrieval, SSRF protection, or processing of other content types.
 
-トークン削減率や処理時間の目標値は、複数ページで測定した後に設定する。現段階で未測定の削減率を保証しない。
+Token-reduction and processing-time targets should be set after measuring multiple pages. Do not claim an unmeasured reduction rate at this stage.
 
-## 11. 対象ファイルと実装範囲
+## 11. Target Files and Implementation Scope
 
-| ファイル | 変更内容 |
+| File | Change |
 | --- | --- |
-| `src/services/content/processors/htmlProcessor.js` | DOM解析、不要要素除去、本文抽出、構造を保ったテキスト化 |
-| `src/services/content/contentLimits.js` | URL HTML専用の単位・合計上限設定 |
-| `src/services/content/messageContentResolver.js` | URL由来コンテンツへの合計上限適用 |
-| `package.json` / lockfile | Cheerio依存追加 |
-| `test/` | HTML抽出・上限・回帰テスト |
-| `docs/` | 必要に応じて実測結果を追記 |
+| `src/services/content/processors/htmlProcessor.js` | DOM parsing, unnecessary-element removal, main-content extraction, structure-preserving text conversion |
+| `src/services/content/contentLimits.js` | Per-URL and combined HTML URL limits |
+| `src/services/content/messageContentResolver.js` | Apply combined limits to URL-derived content |
+| `package.json` / lockfile | Add Cheerio dependency |
+| `test/` | HTML extraction, limit, and regression tests |
+| `docs/` | Add measurement results as needed |
 
-Gemini adapter、Gemini API呼び出し、URL取得・DNS検証の仕様変更は今回の対象外とする。ただし計測ログの追加が必要な場合は、既存ログとの重複を避けて最小限に行う。
+Changes to the Gemini adapter, Gemini API calls, and URL retrieval/DNS validation are out of scope. If measurement logging is required, add only the minimum necessary without duplicating existing logs.
 
-## 12. 実装順序
+## 12. Implementation Order
 
-1. 本設計をレビュー・確定する。
-2. Cheerioの依存関係とNode.js互換性を確認する。
-3. HTML processorをDOM解析方式へ変更する。
-4. URL専用の文字数上限と複数URL合計上限を実装する。
-5. 抽出メタデータと処理時間ログを追加する。
-6. HTML抽出・サイズ制限・回帰テストを追加する。
-7. テストを実行し、失敗があれば修正する。
-8. Laravel / Wikipedia / 一般記事の抽出結果を比較する。
-9. RenderでGemini入力トークン数と処理時間を実測する。
-10. 実測結果に基づき上限値を調整する。
+1. Review and finalize this design.
+2. Verify Cheerio dependency and Node.js compatibility.
+3. Change the HTML processor to use DOM parsing.
+4. Implement the URL-specific character limit and combined multiple-URL limit.
+5. Add extraction metadata and processing-time logs.
+6. Add HTML extraction, size-limit, and regression tests.
+7. Run the tests and fix failures.
+8. Compare extraction results for Laravel / Wikipedia / typical articles.
+9. Measure Gemini input tokens and processing time on Render.
+10. Adjust limits based on measured results.
 
-## 13. 今回の対象外
+## 13. Out of Scope
 
-- Readabilityとのハイブリッド抽出
-- JavaScript実行を伴うブラウザレンダリング
-- ページ内リンク先の再帰取得
-- Geminiによる事前要約・二段階要約
-- PDFや画像等の入力最適化
-- Geminiモデルやプロンプト自体の変更
-- URL取得タイムアウトやSSRF対策の変更
+- Hybrid extraction with Readability
+- Browser rendering with JavaScript execution
+- Recursive retrieval of links within a page
+- Pre-summarization or two-stage summarization using Gemini
+- Input optimization for PDFs or images
+- Changes to the Gemini model or prompt itself
+- Changes to URL retrieval timeouts or SSRF protections
 
-これらは今回のHTML本文抽出の効果を確認した後、必要性があれば別途検討する。
+These items may be considered separately after the effectiveness of HTML main-content extraction has been confirmed.
 
+## 14. Initial Implementation Differences and Constraints
 
-## 14. 初回実装時の設計差分・制約
+During the initial implementation, the development environment could not connect to the npm registry, so adding the Cheerio dependency and generating/validating the package-lock file normally was not possible. To avoid leaving the lockfile inconsistent, a lightweight HTML tree parser without additional dependencies was temporarily adopted.
 
-初回実装では、作業環境からnpmレジストリへ接続できず、Cheerioの依存追加とpackage-lockの正規生成・検証ができなかった。そのため、lockfileを不整合な状態にしないことを優先し、依存追加なしの簡易HTMLツリー解析を暫定採用した。
+This implementation parses basic static HTML tag structure and performs main-content candidate selection, unnecessary-element removal, and structure-preserving text conversion. However, it is not equivalent to an HTML5-compliant parser such as Cheerio. In particular, it has limitations with malformed HTML, complex attribute values, HTML5 optional tags, and decoding of all Named Character References.
 
-この実装は静的HTMLの基本的なタグ構造を解析し、本文候補選択・不要要素除去・構造を保ったテキスト化を行う。ただし、Cheerio等のHTML5準拠パーサーと同等ではない。特に、壊れたHTML、複雑な属性値、HTML5の省略タグ、全Named Character Referencesのデコードには制約がある。
+Therefore, testing the initial implementation and validating extraction quality against real pages are mandatory. Once the development environment can connect to the npm registry, replacing the lightweight parser with Cheerio is recommended. When replacing it, update package.json and package-lock.json through the same npm operation and verify compatibility with the Node.js version.
 
-したがって、初回実装のテストと実ページでの抽出品質確認を必須とする。開発環境でnpmレジストリへ接続できる状態になった段階で、Cheerioを導入して簡易パーサーを置き換えることを推奨する。置き換え時はpackage.jsonとpackage-lock.jsonを同一のnpm操作で更新し、Node.jsバージョンとの互換性も確認する。
+Settings added by the initial implementation:
 
-初回実装で追加した設定:
+- `MAX_URL_HTML_TEXT_LENGTH`: Per-URL HTML limit. Default: 30,000 characters
+- `MAX_TOTAL_URL_HTML_TEXT_LENGTH`: Combined HTML URL limit. Default: 50,000 characters
 
-- `MAX_URL_HTML_TEXT_LENGTH`: URL HTML単位の上限。デフォルト30,000文字
-- `MAX_TOTAL_URL_HTML_TEXT_LENGTH`: URL HTML全体の上限。デフォルト50,000文字
-
-これらはHTML URLコンテンツのみに適用し、Slack添付ファイル由来のテキストやPDF等の既存制限には適用しない。
-
+These limits apply only to HTML URL content and do not affect existing limits for Slack attachment text, PDFs, or other content.
 
 ---
 
-## 15. 追加改善案: ③本文領域選択精度の改善
+## 15. Additional Improvement Proposal: ③ Main-Content Selection Accuracy
 
-### 15.1 目的
+### 15.1 Purpose
 
-固定セレクタの優先順位だけではなく、複数の本文候補を比較して「本文らしさ」を評価することで、Laravel等の技術ドキュメント、Wikipedia、一般記事で本文領域をより正確に選択する。
+Instead of relying only on fixed selector priority, compare multiple main-content candidates and score their likelihood of being the actual main content. This should improve main-content selection for technical documentation such as Laravel, Wikipedia, and typical articles.
 
-### 15.2 候補収集
+### 15.2 Candidate collection
 
-候補として以下を収集する。
+Collect the following candidates:
 
 - `[itemprop="articleBody"]`
 - `main`
 - `[role="main"]`
 - `article`
-- content/article/main等を示すclass/idを持つ要素
+- Elements with class/id values indicating content/article/main
 - body fallback
 
-候補ごとに以下を収集する。
+Collect the following for each candidate:
 
-- element種別
-- テキスト長
-- `h1-h6` 数
-- `p` 数
-- `ul/ol` 数
-- `table` 数
-- `pre/code` 数
-- リンク数
-- boilerplate候補数
-- class/idのヒント
+- element type
+- text length
+- number of `h1-h6`
+- number of `p`
+- number of `ul/ol`
+- number of `table`
+- number of `pre/code`
+- link count
+- boilerplate-candidate count
+- class/id hints
 
-### 15.3 候補スコアリング
+### 15.3 Candidate scoring
 
-候補を「本文らしさ」で評価し、最も適切な候補を選択する。スコアの数値は初期値であり、実ページで調整可能なヒューリスティックとして扱う。
+Score candidates for main-content likelihood and select the most appropriate candidate. Score values are initial values and should be treated as heuristics that can be tuned using real pages.
 
-| 特徴 | 方向 | 初期ウェイト例 |
+| Feature | Direction | Example initial weight |
 | --- | --- | ---: |
-| `itemprop="articleBody"` | 加点 | +100 |
-| `main` | 加点 | +60 |
-| `role="main"` | 加点 | +50 |
-| `article` | 加点 | +40 |
-| class/idにcontent/article/main | 加点 | +20 |
-| 適度な本文長 | 加点 | +0〜30 |
-| paragraph数 | 加点 | +0〜15 |
-| heading数 | 加点 | +0〜10 |
-| list/table/codeの存在 | 加点 | +0〜15 |
-| nav/sidebar/footer等のヒント | 減点 | -20〜-50 |
-| advertisement/cookie/share/related等 | 減点 | -20〜-50 |
-| リンク比率が極端に高い | 減点 | -20〜-40 |
+| `itemprop="articleBody"` | Positive | +100 |
+| `main` | Positive | +60 |
+| `role="main"` | Positive | +50 |
+| `article` | Positive | +40 |
+| class/id contains content/article/main | Positive | +20 |
+| Appropriate text length | Positive | +0-30 |
+| Paragraph count | Positive | +0-15 |
+| Heading count | Positive | +0-10 |
+| Presence of list/table/code | Positive | +0-15 |
+| nav/sidebar/footer hints | Negative | -20 to -50 |
+| advertisement/cookie/share/related hints | Negative | -20 to -50 |
+| Extremely high link ratio | Negative | -20 to -40 |
 
-単純に最長の要素を選ぶ方式にはしない。長いsidebarやbody全体が本文候補より高得点になることを防ぐ。
+Do not simply select the longest element. Prevent long sidebars or the entire body from scoring higher than the actual main-content candidate.
 
-### 15.4 body fallback
+### 15.4 Body fallback
 
-`body_fallback` は失敗扱いにはしない。明確な本文候補が存在しない場合や、候補のスコアがbodyを下回る場合は正常なfallbackとして扱う。
+Do not treat `body_fallback` as a failure. If no clear main-content candidate exists or all candidates score below body, treat it as a normal fallback.
 
-一方で、実ページで選択理由を追跡できるよう、以下をmetadata/logへ記録する。
+At the same time, record the following in metadata/logs so the selection reason can be traced on real pages:
 
 - `candidateCount`
 - `selectedCandidate`
 - `selectedCandidateScore`
 - `extractionMethod`
 
-抽出方式の例:
+Example extraction methods:
 
 - `itemprop_articleBody`
 - `main`
@@ -386,41 +384,41 @@ Gemini adapter、Gemini API呼び出し、URL取得・DNS検証の仕様変更�
 - `scored_candidate`
 - `body_fallback`
 
-現在のLaravel実測では `extractionMethod=body_fallback` だったため、実装時にはまずLaravel HTMLの実際のDOM構造と現行候補探索結果を確認する。
+The current Laravel measurement used `extractionMethod=body_fallback`, so implementation should first verify the actual Laravel HTML DOM structure and the current candidate search result.
 
-### 15.5 選択時の原則
+### 15.5 Selection principles
 
-- 本文を誤って削除するより、多少の不要情報を残す方を優先する。
-- class/idのキーワードだけで本文候補を無条件に削除しない。
-- `header` / `footer` をタグ名だけで機械的に除外しない。
-- 技術ドキュメントではコード・表・リストを本文らしさの重要な特徴として扱う。
-- Wikipediaやニュース記事ではナビゲーションや関連記事が本文候補にならないようにする。
+- Prefer retaining some unnecessary information over accidentally deleting main content.
+- Do not unconditionally remove main-content candidates based only on class/id keywords.
+- Do not mechanically exclude `header` / `footer` solely by tag name.
+- Treat code, tables, and lists as important main-content signals for technical documentation.
+- Prevent navigation and related-content areas from becoming main-content candidates on Wikipedia and news sites.
 
-## 16. 追加改善案: ④HTML抽出処理の性能改善
+## 16. Additional Improvement Proposal: ④ HTML Extraction Performance
 
-### 16.1 現状
+### 16.1 Current state
 
-現在のLaravel実測では、URL取得約750ms、HTML抽出約1,798ms、Gemini処理約1,553msとなっている。HTML抽出処理は主要な処理時間の一つであり、優先的に計測・最適化する。
+The current Laravel measurements show approximately 750 ms for URL retrieval, 1,798 ms for HTML extraction, and 1,553 ms for Gemini processing. HTML extraction is one of the major processing-time components and should be measured and optimized as a priority.
 
-### 16.2 まずフェーズ別に計測する
+### 16.2 Measure by phase first
 
-いきなりアルゴリズムを変更せず、以下を計測する。
+Do not change the algorithm immediately. First measure:
 
-| 項目 | 内容 |
+| Item | Description |
 | --- | --- |
-| `parseTimeMs` | HTMLツリー解析 |
-| `cleanupTimeMs` | 不要要素除去 |
-| `selectionTimeMs` | 候補収集・スコアリング・選択 |
-| `textExtractionTimeMs` | 選択領域のテキスト化 |
-| `normalizationTimeMs` | 空白・改行正規化 |
-| `truncationTimeMs` | 上限適用 |
-| `totalProcessingTimeMs` | HTML処理全体 |
+| `parseTimeMs` | HTML tree parsing |
+| `cleanupTimeMs` | Unnecessary-element removal |
+| `selectionTimeMs` | Candidate collection, scoring, and selection |
+| `textExtractionTimeMs` | Text extraction from the selected region |
+| `normalizationTimeMs` | Whitespace and line-break normalization |
+| `truncationTimeMs` | Limit application |
+| `totalProcessingTimeMs` | Total HTML processing |
 
-### 16.3 DOM走査回数を削減する
+### 16.3 Reduce DOM traversals
 
-同一DOMを何度も走査している場合は、候補収集・不要要素判定・候補統計の収集を可能な範囲でまとめる。
+If the same DOM is traversed repeatedly, combine candidate collection, unnecessary-element checks, and candidate statistics collection where practical.
 
-基本フロー:
+Basic flow:
 
 ```text
 HTML
@@ -428,48 +426,48 @@ HTML
 HTML parser
  ↓
 DOM traversal
- ├─ 不要要素の判定
- ├─ 本文候補の収集
- └─ 候補統計の収集
+ ├─ unnecessary-element detection
+ ├─ main-content candidate collection
+ └─ candidate statistics collection
  ↓
 candidate scoring
  ↓
 candidate selection
  ↓
-selected candidateのblock extraction
+selected candidate block extraction
  ↓
 normalization
  ↓
 limit
 ```
 
-特に以下を避ける。
+Avoid the following in particular:
 
-- 候補ごとにHTML全体を再走査する
-- 候補スコア計算のために候補を毎回全文字列化する
-- 不要要素除去後に同じDOMを再解析する
+- Re-traversing the entire HTML for each candidate.
+- Converting each candidate to a full string repeatedly for scoring.
+- Re-parsing the same DOM after unnecessary-element removal.
 
-### 16.4 30,000文字上限を早期適用する
+### 16.4 Apply the 30,000-character limit early
 
-現在のLaravel実測では `extractedTextLength=114830` に対して `finalTextLength=29955` となっている。最終的に30,000文字しか利用しないのであれば、上限到達後も全文を生成する必要はない。
+The current Laravel measurement shows `extractedTextLength=114830` and `finalTextLength=29955`. If only 30,000 characters are ultimately used, generating the full text after reaching the limit is unnecessary.
 
-したがって、block extraction時に30,000文字到達を検知し、その時点で後続blockの抽出を停止する。
+Therefore, detect when 30,000 characters are reached during block extraction and stop extracting subsequent blocks at that point.
 
 ```text
 candidate
  ↓
 block extraction
  ↓
-30,000文字到達？
- ├─ No → 次のblock
- └─ Yes → extraction終了
+30,000 characters reached?
+ ├─ No → next block
+ └─ Yes → stop extraction
 ```
 
-ただし、単純な文字列sliceではなくblock境界を維持する。
+Preserve block boundaries rather than using a simple string slice.
 
-### 16.5 block-level truncation
+### 16.5 Block-level truncation
 
-以下を基本的な抽出単位とする。
+Use the following as basic extraction units:
 
 - heading
 - paragraph
@@ -477,38 +475,38 @@ block extraction
 - table row
 - code block
 
-上限直前まで完全なblockを追加し、次のblockで上限を超える場合はそこで停止する。単一blockが30,000文字を超える場合だけ、そのblock内部で安全に切り詰める。
+Add complete blocks up to the limit. If the next block would exceed the limit, stop there. Only truncate inside a block when a single block itself exceeds 30,000 characters.
 
-### 16.6 正規化処理
+### 16.6 Normalization
 
-正規化は必要最小限にする。
+Keep normalization minimal:
 
-- 空文字blockを早期除外
-- 連続空白の生成を抑制
-- 上限到達後の不要な正規化を行わない
-- 最終出力だけを対象にする処理は可能な範囲で最後にまとめる
+- Remove empty blocks early.
+- Suppress generation of repeated whitespace.
+- Avoid unnecessary normalization after the limit has been reached.
+- Consolidate operations that only target the final output toward the end where practical.
 
-ただし、可読性を大きく損なう巨大な正規表現への統合は行わない。
+Do not combine everything into a huge regular expression that significantly harms readability.
 
-## 17. ③④の実装順序
+## 17. Implementation Order for ③ and ④
 
-### Step 1: 現行実装の確認
+### Step 1: Verify the current implementation
 
-- 現行 `htmlProcessor.js` の候補探索
-- DOM走査回数
-- テキスト化処理
-- 上限適用位置
-- Laravelでbody fallbackになった理由
+- Current candidate search in `htmlProcessor.js`
+- Number of DOM traversals
+- Text conversion process
+- Limit application point
+- Why Laravel currently falls back to body
 
-### Step 2: 本文候補選択の改善
+### Step 2: Improve main-content candidate selection
 
-- 候補収集
-- 候補統計
-- スコアリング
-- 候補選択
-- 診断metadata
+- Candidate collection
+- Candidate statistics
+- Scoring
+- Candidate selection
+- Diagnostic metadata
 
-### Step 3: フェーズ別性能計測
+### Step 3: Measure processing phases
 
 - parse
 - cleanup
@@ -517,61 +515,61 @@ block extraction
 - normalization
 - truncation
 
-### Step 4: 性能ボトルネックの最適化
+### Step 4: Optimize bottlenecks
 
-実測結果を見て、必要なものだけ実施する。
+Use measured results to implement only the necessary optimizations:
 
-- DOM走査回数削減
-- 候補スコア計算の効率化
-- block extractionの早期停止
-- 正規化処理の削減
+- Reduce DOM traversals
+- Improve candidate-score calculation efficiency
+- Stop block extraction early
+- Reduce normalization work
 
-性能改善は一項目ずつ適用し、どの変更が効いたか分からなくなる状態を避ける。
+Apply performance improvements one at a time to preserve attribution of which change produced the improvement.
 
-### Step 5: 実ページでの確認
+### Step 5: Verify against real pages
 
-最低限以下を比較する。
+At minimum compare:
 
-- Laravel公式ドキュメント
+- Laravel official documentation
 - Wikipedia
-- 一般的な記事ページ
+- Typical article pages
 
-確認項目:
+Check:
 
-- 選択された候補
-- 抽出本文
-- 抽出文字数
-- 切り詰め有無
-- フェーズ別処理時間
+- Selected candidate
+- Extracted content
+- Extracted character count
+- Whether truncation occurred
+- Per-phase processing time
 - Gemini input tokens
-- 回答品質
+- Answer quality
 
-## 18. 受け入れ基準
+## 18. Acceptance Criteria
 
-### 本文抽出品質
+### Main-content extraction quality
 
-1. Laravel / Wikipedia / 一般記事で本文候補の選択結果を確認できる。
-2. ナビゲーション・広告・関連記事等が本文に大量混入しない。
-3. 見出し・コード・リスト・表等の重要情報が残る。
-4. body fallbackが必要なページでは正常にfallbackする。
-5. 本文の過剰な削除がない。
+1. Confirm main-content candidate selection results for Laravel, Wikipedia, and typical articles.
+2. Navigation, advertisements, related content, and similar material should not heavily contaminate the extracted content.
+3. Important information such as headings, code, lists, and tables should remain.
+4. Pages requiring body fallback should fall back normally.
+5. Main content should not be excessively removed.
 
-### 性能
+### Performance
 
-1. HTML処理の各フェーズの時間が計測できる。
-2. 抽出上限を超えた後の不要なテキスト生成を抑制する。
-3. DOMの不要な再走査を減らす。
-4. 改修前後のHTML抽出時間を比較できる。
+1. Processing time for each HTML-processing phase can be measured.
+2. Unnecessary text generation after the extraction limit is reached is reduced.
+3. Unnecessary DOM re-traversals are reduced.
+4. HTML extraction time can be compared before and after the change.
 
-### Gemini入力
+### Gemini input
 
-1. URL本文の文字数が30,000文字以内になる。
-2. 複数URLの合計が50,000文字以内になる。
-3. Geminiの `inputTokens` を改修前後で比較できる。
-4. 回答品質に明らかな劣化がない。
+1. URL content is limited to 30,000 characters per URL.
+2. Combined URL content is limited to 50,000 characters.
+3. Gemini `inputTokens` can be compared before and after the change.
+4. There is no obvious degradation in answer quality.
 
-### 回帰
+### Regression
 
-1. URL取得・DNS検証・SSRF対策に変更がない。
-2. PDF、画像、CSV、Slack添付ファイルの処理に影響がない。
-3. Gemini adapterの既存入力形式に影響がない。
+1. URL retrieval, DNS validation, and SSRF protection remain unchanged.
+2. PDF, image, CSV, and Slack attachment processing is unaffected.
+3. Existing Gemini adapter input formats are unaffected.
