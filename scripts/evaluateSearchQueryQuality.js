@@ -10,6 +10,15 @@ import { getConfiguredSearchProviderNames } from "../src/services/search/searchP
 
 const planOnly = process.argv.includes("--plan-only");
 const compareBaseline = process.argv.includes("--compare-baseline");
+const caseIdArg = process.argv.find(argument => argument.startsWith("--case-id="));
+const requestedCaseId = caseIdArg ? caseIdArg.slice("--case-id=".length) : null;
+const evaluationCases = requestedCaseId
+  ? SEARCH_QUERY_EVALUATION_CASES.filter(testCase => testCase.id === requestedCaseId)
+  : SEARCH_QUERY_EVALUATION_CASES;
+
+if (requestedCaseId && evaluationCases.length === 0) {
+  throw new Error("Unknown search quality evaluation case");
+}
 
 if (!process.env.GEMINI_API_KEY) {
   throw new Error("GEMINI_API_KEY is required to run the live query-planning evaluation");
@@ -22,7 +31,7 @@ if (!planOnly && !searchService) {
 
 const caseResults = [];
 
-for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
+for (const testCase of evaluationCases) {
   const decision = decideSearch(testCase.message);
   if (!decision.shouldSearch) {
     caseResults.push({
@@ -146,7 +155,7 @@ const report = {
   generatedAt: new Date().toISOString(),
   mode: planOnly ? "plan-only" : "query-and-retrieval",
   configuredSearchProviders: getConfiguredSearchProviderNames(),
-  caseCount: SEARCH_QUERY_EVALUATION_CASES.length,
+  caseCount: evaluationCases.length,
   completedCaseCount: validMetrics.length,
   aggregate: {
     averagePlanScore: average(validMetrics.map(metrics => metrics.planScore)),
