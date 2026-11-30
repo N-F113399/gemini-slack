@@ -36,7 +36,7 @@ Use short, descriptive, lowercase kebab-case topic names. Do not reuse a branch 
    git diff --check
    ```
 5. Push the topic branch and open a pull request targeting `develop`.
-6. Run the relevant automated tests and checks. Record what was run and disclose any checks that could not be run.
+6. For every implemented feature or behavior change, add appropriate test code before considering the implementation complete. Run the relevant automated tests and checks and verify that the new tests pass. Record what was run and disclose any checks that could not be run.
 7. After review and required checks pass, merge the pull request into `develop`.
 8. After the topic branch has been merged into `develop`, the topic branch may be deleted if it is no longer needed.
 9. When a release is ready, open a pull request from `develop` to `main`. Do not merge individual topic branches directly into `main`.
