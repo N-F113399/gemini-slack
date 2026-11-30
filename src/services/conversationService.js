@@ -108,6 +108,7 @@ export async function handleAppMention(event) {
     }
 
     try {
+      const queryPlanningStartedAt = Date.now();
       const queryPlan = await buildSearchQueryPlan({
         originalMessage: userMessage,
         decision: searchDecision,
@@ -123,7 +124,7 @@ export async function handleAppMention(event) {
       });
       const plannedQuery = queryPlan.queries[0];
       logger.info(
-        `🔎 Web search planned: reason=${searchDecision.reason} mode=${queryPlan.metadata.generatedBy} intent=${plannedQuery.intent} queryLength=${plannedQuery.text.length}`,
+        `🔎 Web search planned: reason=${searchDecision.reason} mode=${queryPlan.metadata.generatedBy} intent=${plannedQuery.intent} queryLength=${plannedQuery.text.length} planningLatencyMs=${Date.now() - queryPlanningStartedAt} fallbackReason=${queryPlan.metadata.fallbackReason || "none"}`,
       );
       const searchResponse = await searchService.search({
         text: plannedQuery.text,
