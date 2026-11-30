@@ -38,7 +38,8 @@ Use short, descriptive, lowercase kebab-case topic names. Do not reuse a branch 
 5. Push the topic branch and open a pull request targeting `develop`.
 6. Run the relevant automated tests and checks. Record what was run and disclose any checks that could not be run.
 7. After review and required checks pass, merge the pull request into `develop`.
-8. When a release is ready, open a pull request from `develop` to `main`. Do not merge individual topic branches directly into `main`.
+8. After the topic branch has been merged into `develop`, the topic branch may be deleted if it is no longer needed.
+9. When a release is ready, open a pull request from `develop` to `main`. Do not merge individual topic branches directly into `main`.
 
 ## Branch hygiene
 
@@ -46,7 +47,7 @@ Use short, descriptive, lowercase kebab-case topic names. Do not reuse a branch 
 - Keep topic branches reasonably short-lived and synchronized with `develop` when necessary.
 - Do not commit directly to `main` or `develop`, except for an explicitly agreed repository-maintenance operation.
 - Do not force-push shared branches or rewrite their published history without explicit approval.
-- Do not delete a branch until its changes are merged or intentionally abandoned.
+- Do not delete a branch until its changes are merged or intentionally abandoned. After a topic branch is merged into `develop`, deleting it is allowed and encouraged when it is no longer needed.
 - Before changing branches, check `git status`. Do not discard, overwrite, stash, or move uncommitted work without understanding its contents and obtaining approval where needed.
 - If a branch has diverged, inspect both sides of the history before choosing merge, rebase, or cherry-pick. Never reset a shared branch merely to make the graph look linear.
 
