@@ -8,6 +8,7 @@ import { generate } from "../src/services/gemini/geminiService.js";
 import { createConfiguredSearchService } from "../src/services/search/searchServiceFactory.js";
 
 const planOnly = process.argv.includes("--plan-only");
+const compareBaseline = process.argv.includes("--compare-baseline");
 
 if (!process.env.GEMINI_API_KEY) {
   throw new Error("GEMINI_API_KEY is required to run the live query-planning evaluation");
@@ -31,6 +32,11 @@ for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
     continue;
   }
 
+  const baselinePlan = {
+    originalMessage: testCase.message,
+    queries: [{ id: "q1", text: decision.query, intent: "raw_user_query" }],
+  };
+  const baselineMetrics = evaluateSearchQualityCase({ testCase, plan: baselinePlan });
   const plannerStartedAt = Date.now();
   let plannerUsage = null;
   const plan = await buildSearchQueryPlan({
@@ -49,6 +55,8 @@ for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
 
   let searchResponse = null;
   let retrievalError = null;
+  let baselineSearchResponse = null;
+  let baselineRetrievalError = null;
   if (searchService) {
     try {
       searchResponse = await executeSearchQueryPlan({
@@ -61,9 +69,23 @@ for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
     } catch (error) {
       retrievalError = error?.message || "Search failed";
     }
+    if (compareBaseline) {
+      try {
+        baselineSearchResponse = await searchService.search({
+          text: decision.query,
+          language: testCase.language || null,
+          maxResults: 5,
+        });
+      } catch (error) {
+        baselineRetrievalError = error?.message || "Baseline search failed";
+      }
+    }
   }
 
   const metrics = evaluateSearchQualityCase({ testCase, plan, searchResponse });
+  const baselineMetricsWithRetrieval = compareBaseline
+    ? evaluateSearchQualityCase({ testCase, plan: baselinePlan, searchResponse: baselineSearchResponse })
+    : baselineMetrics;
   caseResults.push({
     caseId: testCase.id,
     description: testCase.description,
@@ -74,6 +96,11 @@ for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
       input: plannerUsage?.promptTokenCount ?? plannerUsage?.inputTokenCount ?? null,
       output: plannerUsage?.candidatesTokenCount ?? plannerUsage?.outputTokenCount ?? null,
       total: plannerUsage?.totalTokenCount ?? null,
+    },
+    baselineDirect: {
+      query: decision.query,
+      metrics: baselineMetricsWithRetrieval,
+      retrievalError: baselineRetrievalError,
     },
     queries: plan.queries,
     metrics,
@@ -110,6 +137,7 @@ const report = {
     averagePlanScore: average(validMetrics.map(metrics => metrics.planScore)),
     averageQueryTermCoverage: average(validMetrics.map(metrics => metrics.queryTermCoverage)),
     averageQueryGroupCoverage: average(validMetrics.map(metrics => metrics.queryGroupCoverage)),
+    averageQueryLength: average(validMetrics.map(metrics => metrics.averageQueryLength)),
     averageRetrievalScore: average(validMetrics.map(metrics => metrics.retrieval?.retrievalScore ?? null)),
     fallbackCount: caseResults.filter(result => result.planningMode === "fallback").length,
     retrievalFailureCount: caseResults.filter(result => result.retrievalError).length,
