@@ -116,8 +116,8 @@ test("deduplicates normalized URLs and retains query provenance and stronger evi
   assert.equal(resultSet.metadata.uniqueResultCount, 1);
   assert.equal(resultSet.metadata.deduplicatedResultCount, 1);
   assert.equal(resultSet.results[0].id, "second");
-  assert.deepEqual(resultSet.results[0].metadata.queryIds, ["q2", "q1"]);
-  assert.deepEqual(resultSet.results[0].metadata.queryIntents, ["second_intent", "first_intent"]);
+  assert.deepEqual(resultSet.results[0].metadata.queryIds, ["q1", "q2"]);
+  assert.deepEqual(resultSet.results[0].metadata.queryIntents, ["first_intent", "second_intent"]);
   assert.deepEqual(resultSet.results[0].evidence.highlights, ["Second highlight", "First highlight"]);
 });
 
