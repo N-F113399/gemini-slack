@@ -455,6 +455,14 @@ Run the query-and-retrieval evaluation:
 npm run evaluate:search
 ```
 
+To also issue one baseline search using the original unoptimized message for each case and compare its retrieval metrics with the generated plan, run:
+
+```bash
+npm run evaluate:search -- --compare-baseline
+```
+
+Baseline comparison adds one provider request per evaluation case and therefore increases usage.
+
 This additionally calls the configured search provider(s), reports result-term coverage, expected-domain coverage where configured, URL uniqueness, provider usage, and representative result URLs/snippets for manual review.
 
 Both commands require `GEMINI_API_KEY`. The retrieval mode also requires at least one configured search provider API key. These commands make live API calls and may incur usage charges; they are intentionally excluded from CI.
