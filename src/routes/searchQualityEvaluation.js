@@ -28,7 +28,7 @@ export function createSearchQualityEvaluationRouter({
       ["scripts/evaluateSearchQueryQuality.js", "--compare-baseline", `--case-id=${caseId}`],
       {
         cwd: process.cwd(),
-        env: process.env,
+        env: { ...process.env, LOG_LEVEL: "silent" },
         timeout: ROUTE_TIMEOUT_MS,
         maxBuffer: MAX_BUFFER_BYTES,
         windowsHide: true,
