@@ -6,6 +6,7 @@ import { executeSearchQueryPlan } from "../src/services/search/searchQueryExecut
 import { evaluateSearchQualityCase } from "../src/services/search/searchQueryEvaluation.js";
 import { generate } from "../src/services/gemini/geminiService.js";
 import { createConfiguredSearchService } from "../src/services/search/searchServiceFactory.js";
+import { getConfiguredSearchProviderNames } from "../src/services/search/searchProviderFactory.js";
 
 const planOnly = process.argv.includes("--plan-only");
 const compareBaseline = process.argv.includes("--compare-baseline");
@@ -39,24 +40,32 @@ for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
   const baselineMetrics = evaluateSearchQualityCase({ testCase, plan: baselinePlan });
   const plannerStartedAt = Date.now();
   let plannerUsage = null;
+  let plannerError = null;
   const plan = await buildSearchQueryPlan({
     originalMessage: testCase.message,
     decision,
     generateQueryPlan: async ({ originalMessage }) => {
-      const generated = await generate({
-        systemPrompt: SEARCH_QUERY_SYSTEM_PROMPT,
-        contents: [{ parts: [{ text: JSON.stringify({ userRequest: originalMessage }) }] }],
-      });
-      plannerUsage = generated.usage || null;
-      return generated.text;
+      try {
+        const generated = await generate({
+          systemPrompt: SEARCH_QUERY_SYSTEM_PROMPT,
+          contents: [{ parts: [{ text: JSON.stringify({ userRequest: originalMessage }) }] }],
+        });
+        plannerUsage = generated.usage || null;
+        return generated.text;
+      } catch (error) {
+        plannerError = { name: error?.name || "Error", code: error?.code || null };
+        throw error;
+      }
     },
   });
   const plannerLatencyMs = Date.now() - plannerStartedAt;
 
   let searchResponse = null;
   let retrievalError = null;
+  let retrievalErrorDetails = null;
   let baselineSearchResponse = null;
   let baselineRetrievalError = null;
+  let baselineRetrievalErrorDetails = null;
   if (searchService) {
     try {
       searchResponse = await executeSearchQueryPlan({
@@ -68,6 +77,7 @@ for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
       });
     } catch (error) {
       retrievalError = error?.message || "Search failed";
+      retrievalErrorDetails = { name: error?.name || "Error", code: error?.code || null, provider: error?.provider || null, status: error?.status || null };
     }
     if (compareBaseline) {
       try {
@@ -78,6 +88,7 @@ for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
         });
       } catch (error) {
         baselineRetrievalError = error?.message || "Baseline search failed";
+        baselineRetrievalErrorDetails = { name: error?.name || "Error", code: error?.code || null, provider: error?.provider || null, status: error?.status || null };
       }
     }
   }
@@ -91,6 +102,7 @@ for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
     description: testCase.description,
     planningMode: plan.metadata.generatedBy,
     fallbackReason: plan.metadata.fallbackReason || null,
+    plannerError,
     plannerLatencyMs,
     plannerTokens: {
       input: plannerUsage?.promptTokenCount ?? plannerUsage?.inputTokenCount ?? null,
@@ -101,10 +113,12 @@ for (const testCase of SEARCH_QUERY_EVALUATION_CASES) {
       query: decision.query,
       metrics: baselineMetricsWithRetrieval,
       retrievalError: baselineRetrievalError,
+      retrievalErrorDetails: baselineRetrievalErrorDetails,
     },
     queries: plan.queries,
     metrics,
     retrievalError,
+    retrievalErrorDetails,
     search: searchResponse ? {
       provider: searchResponse.provider.name,
       usage: searchResponse.usage,
@@ -131,6 +145,7 @@ const average = values => {
 const report = {
   generatedAt: new Date().toISOString(),
   mode: planOnly ? "plan-only" : "query-and-retrieval",
+  configuredSearchProviders: getConfiguredSearchProviderNames(),
   caseCount: SEARCH_QUERY_EVALUATION_CASES.length,
   completedCaseCount: validMetrics.length,
   aggregate: {
@@ -139,6 +154,15 @@ const report = {
     averageQueryGroupCoverage: average(validMetrics.map(metrics => metrics.queryGroupCoverage)),
     averageQueryLength: average(validMetrics.map(metrics => metrics.averageQueryLength)),
     averageRetrievalScore: average(validMetrics.map(metrics => metrics.retrieval?.retrievalScore ?? null)),
+    averageBaselineRetrievalScore: average(caseResults.map(result => result.baselineDirect?.metrics?.retrieval?.retrievalScore ?? null)),
+    averageBaselineResultTermCoverage: average(caseResults.map(result => result.baselineDirect?.metrics?.retrieval?.resultTermCoverage ?? null)),
+    averageBaselineDomainCoverage: average(caseResults.map(result => result.baselineDirect?.metrics?.retrieval?.domainCoverage ?? null)),
+    averageBaselineUrlUniqueness: average(caseResults.map(result => result.baselineDirect?.metrics?.retrieval?.urlUniqueness ?? null)),
+    retrievalScoreDeltaVsBaseline: (() => {
+      const generated = average(validMetrics.map(metrics => metrics.retrieval?.retrievalScore ?? null));
+      const baseline = average(caseResults.map(result => result.baselineDirect?.metrics?.retrieval?.retrievalScore ?? null));
+      return generated === null || baseline === null ? null : Math.round((generated - baseline) * 1000) / 1000;
+    })(),
     fallbackCount: caseResults.filter(result => result.planningMode === "fallback").length,
     retrievalFailureCount: caseResults.filter(result => result.retrievalError).length,
     totalPlannerLatencyMs: caseResults.reduce((sum, result) => sum + (result.plannerLatencyMs || 0), 0),
