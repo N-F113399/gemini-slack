@@ -406,12 +406,13 @@ export function processHtmlContent(content) {
   const { maxUrlHtmlTextLength } = getContentLimits();
   const truncationStartedAt = Date.now();
   const normalized = truncateTextAtBlockBoundary(extracted.text, maxUrlHtmlTextLength);
+  const wasTruncated = extracted.truncated || normalized.truncated;
   const truncationTimeMs = Date.now() - truncationStartedAt;
   const processingTimeMs = Date.now() - startedAt;
   const originalHtmlBytes = content.original?.size ?? htmlBuffer.length;
 
   logger.info(
-    `HTML content extracted: originalHtmlBytes=${originalHtmlBytes} candidateCount=${extracted.candidateCount} selectedCandidate=${extracted.selectedCandidate} selectedCandidateScore=${extracted.selectedCandidateScore} extractedTextLength=${extracted.extractedTextLength} finalTextLength=${normalized.text.length} truncated=${normalized.truncated} extractionMethod=${extracted.method} parseTimeMs=${extracted.parseTimeMs} cleanupTimeMs=${extracted.cleanupTimeMs} selectionTimeMs=${extracted.selectionTimeMs} textExtractionTimeMs=${extracted.textExtractionTimeMs} normalizationTimeMs=${extracted.normalizationTimeMs} truncationTimeMs=${truncationTimeMs} totalProcessingTimeMs=${processingTimeMs}`,
+    `HTML content extracted: originalHtmlBytes=${originalHtmlBytes} candidateCount=${extracted.candidateCount} selectedCandidate=${extracted.selectedCandidate} selectedCandidateScore=${extracted.selectedCandidateScore} extractedTextLength=${extracted.extractedTextLength} finalTextLength=${normalized.text.length} truncated=${wasTruncated} extractionMethod=${extracted.method} parseTimeMs=${extracted.parseTimeMs} cleanupTimeMs=${extracted.cleanupTimeMs} selectionTimeMs=${extracted.selectionTimeMs} textExtractionTimeMs=${extracted.textExtractionTimeMs} normalizationTimeMs=${extracted.normalizationTimeMs} truncationTimeMs=${truncationTimeMs} totalProcessingTimeMs=${processingTimeMs}`,
   );
 
   return {
@@ -422,14 +423,14 @@ export function processHtmlContent(content) {
         type: REPRESENTATION_TYPES.TEXT,
         mimeType: "text/plain",
         text: normalized.text,
-        truncated: normalized.truncated,
+        truncated: wasTruncated,
         originalLength: normalized.originalLength,
       },
     ],
     metadata: {
       ...(content.metadata || {}),
       processedAs: "html",
-      textTruncated: normalized.truncated,
+      textTruncated: wasTruncated,
       originalHtmlBytes,
       extractedTextLength: extracted.extractedTextLength,
       finalTextLength: normalized.text.length,
