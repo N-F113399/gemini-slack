@@ -139,6 +139,15 @@ const report = {
     averageQueryGroupCoverage: average(validMetrics.map(metrics => metrics.queryGroupCoverage)),
     averageQueryLength: average(validMetrics.map(metrics => metrics.averageQueryLength)),
     averageRetrievalScore: average(validMetrics.map(metrics => metrics.retrieval?.retrievalScore ?? null)),
+    averageBaselineRetrievalScore: average(caseResults.map(result => result.baselineDirect?.metrics?.retrieval?.retrievalScore ?? null)),
+    averageBaselineResultTermCoverage: average(caseResults.map(result => result.baselineDirect?.metrics?.retrieval?.resultTermCoverage ?? null)),
+    averageBaselineDomainCoverage: average(caseResults.map(result => result.baselineDirect?.metrics?.retrieval?.domainCoverage ?? null)),
+    averageBaselineUrlUniqueness: average(caseResults.map(result => result.baselineDirect?.metrics?.retrieval?.urlUniqueness ?? null)),
+    retrievalScoreDeltaVsBaseline: (() => {
+      const generated = average(validMetrics.map(metrics => metrics.retrieval?.retrievalScore ?? null));
+      const baseline = average(caseResults.map(result => result.baselineDirect?.metrics?.retrieval?.retrievalScore ?? null));
+      return generated === null || baseline === null ? null : Math.round((generated - baseline) * 1000) / 1000;
+    })(),
     fallbackCount: caseResults.filter(result => result.planningMode === "fallback").length,
     retrievalFailureCount: caseResults.filter(result => result.retrievalError).length,
     totalPlannerLatencyMs: caseResults.reduce((sum, result) => sum + (result.plannerLatencyMs || 0), 0),
