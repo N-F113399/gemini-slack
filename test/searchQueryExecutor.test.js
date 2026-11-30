@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { executeSearchQueryPlan, normalizeResultUrl } from "../src/services/search/searchQueryExecutor.js";
 import { createSearchResult } from "../src/services/search/searchModels.js";
+import { buildSearchQueryPlan } from "../src/services/search/searchQueryBuilder.js";
 
 function query(id, text = "query " + id, intent = "intent_" + id) {
   return {
@@ -182,4 +183,40 @@ test("caps the number of executed queries and total aggregated results", async (
   assert.equal(resultSet.results.length, 4);
   assert.equal(resultSet.metadata.queryCount, 3);
   assert.equal(resultSet.metadata.droppedResultCount, 2);
+});
+
+
+test("generated query plans flow into independent SearchService requests", async () => {
+  const originalMessage = "Research Bangkok khao man gai restaurants and recommended souvenirs.";
+  const queryPlan = await buildSearchQueryPlan({
+    originalMessage,
+    decision: { shouldSearch: true, reason: "research_intent", query: originalMessage },
+    generateQueryPlan: async () => ({
+      queries: [
+        { text: "Bangkok khao man gai restaurants", intent: "restaurants", language: "en", region: "TH" },
+        { text: "Bangkok Thailand recommended souvenirs", intent: "souvenirs", language: "en", region: "TH" },
+      ],
+    }),
+  });
+  const receivedQueries = [];
+  const searchService = {
+    async search(input) {
+      receivedQueries.push(input);
+      return response([result({
+        id: input.metadata.queryId,
+        url: "https://example.com/" + input.metadata.queryId,
+      })]);
+    },
+  };
+
+  const resultSet = await executeSearchQueryPlan({ plan: queryPlan, searchService });
+
+  assert.equal(receivedQueries.length, 2);
+  assert.deepEqual(receivedQueries.map(input => input.text), [
+    "Bangkok khao man gai restaurants",
+    "Bangkok Thailand recommended souvenirs",
+  ]);
+  assert.deepEqual(receivedQueries.map(input => input.region), ["TH", "TH"]);
+  assert.equal(resultSet.results.length, 2);
+  assert.equal(resultSet.metadata.queryCount, 2);
 });
