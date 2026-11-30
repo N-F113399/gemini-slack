@@ -156,7 +156,7 @@ test("generated query fields are normalized and bounded", async () => {
           recency: "decade",
           domains: ["a.example", "", 1, "b.example", "c.example", "d.example", "e.example", "f.example"],
         },
-        { text: "This second query must not be executed" },
+        { text: " " },
       ],
     }),
   });
@@ -178,4 +178,67 @@ test("non-search decisions are rejected", async () => {
     }),
     /searchable decision/,
   );
+});
+
+
+test("independent information needs are decomposed into focused queries", async () => {
+  const originalMessage = "バンコク旅行でおすすめのカオマンガイ店と、お土産を教えて。2月に行く予定";
+  const plan = await buildSearchQueryPlan({
+    originalMessage,
+    decision: { shouldSearch: true, reason: "research_intent", query: originalMessage },
+    generateQueryPlan: async () => ({
+      queries: [
+        {
+          text: "バンコク おすすめ カオマンガイ 有名店",
+          intent: "restaurant_recommendations",
+          language: "ja",
+          region: "jp",
+        },
+        {
+          text: "タイ バンコク おすすめ お土産 2026",
+          intent: "souvenir_recommendations",
+          language: "ja",
+          region: "jp",
+        },
+      ],
+    }),
+  });
+
+  assert.equal(plan.originalMessage, originalMessage);
+  assert.equal(plan.queries.length, 2);
+  assert.deepEqual(plan.queries.map(query => query.id), ["q1", "q2"]);
+  assert.deepEqual(plan.queries.map(query => query.intent), [
+    "restaurant_recommendations",
+    "souvenir_recommendations",
+  ]);
+  assert.match(plan.queries[0].text, /カオマンガイ/);
+  assert.match(plan.queries[1].text, /お土産/);
+});
+
+test("query plans remove duplicates and enforce the three-query limit", async () => {
+  const plan = await buildSearchQueryPlan({
+    originalMessage: "Research several aspects of a Bangkok trip and compare the options.",
+    decision: {
+      shouldSearch: true,
+      reason: "research_intent",
+      query: "Research several aspects of a Bangkok trip and compare the options.",
+    },
+    generateQueryPlan: async () => ({
+      queries: [
+        { text: "Bangkok food markets", intent: "food" },
+        { text: " bangkok   food markets ", intent: "food_duplicate" },
+        { text: "Bangkok temples", intent: "attractions" },
+        { text: "Bangkok hotels", intent: "hotels" },
+        { text: "Bangkok transport", intent: "transport" },
+      ],
+    }),
+  });
+
+  assert.equal(plan.queries.length, 3);
+  assert.deepEqual(plan.queries.map(query => query.id), ["q1", "q2", "q3"]);
+  assert.deepEqual(plan.queries.map(query => query.text), [
+    "Bangkok food markets",
+    "Bangkok temples",
+    "Bangkok hotels",
+  ]);
 });
