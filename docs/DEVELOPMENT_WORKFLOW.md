@@ -63,6 +63,16 @@ A pull request should explain:
 
 Keep each pull request focused. If a task reveals unrelated work, create a separate topic branch for it.
 
+## Documentation language
+
+Repository documentation should be written in English by default.
+
+- Write new documentation in English.
+- When modifying an existing document, convert Japanese content to English as part of the change unless there is a specific reason to preserve another language.
+- Keep code identifiers, API names, product names, and technical terms in their established form.
+- User-facing application content is not required to follow this documentation-language rule.
+- Avoid maintaining parallel Japanese and English versions of the same technical document unless explicitly required.
+
 ## AI-assisted development
 
 AI agents and automated coding tools must follow the same branch rules as contributors:
