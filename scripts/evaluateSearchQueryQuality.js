@@ -7,6 +7,7 @@ import { evaluateSearchQualityCase } from "../src/services/search/searchQueryEva
 import { generate } from "../src/services/gemini/geminiService.js";
 import { createConfiguredSearchService } from "../src/services/search/searchServiceFactory.js";
 import { getConfiguredSearchProviderNames } from "../src/services/search/searchProviderFactory.js";
+import { serializeSearchEvaluationResults } from "../src/services/search/searchEvaluationReport.js";
 
 const planOnly = process.argv.includes("--plan-only");
 const compareBaseline = process.argv.includes("--compare-baseline");
@@ -132,13 +133,7 @@ for (const testCase of evaluationCases) {
       provider: searchResponse.provider.name,
       usage: searchResponse.usage,
       metadata: searchResponse.metadata,
-      results: searchResponse.results.slice(0, 5).map(result => ({
-        title: result.source.title,
-        url: result.source.url,
-        highlights: result.evidence.highlights.slice(0, 2),
-        snippet: result.evidence.snippet,
-        queryIds: result.metadata.queryIds || [],
-      })),
+      results: serializeSearchEvaluationResults(searchResponse.results),
     } : null,
   });
 }
