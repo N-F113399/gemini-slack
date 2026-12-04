@@ -16,6 +16,8 @@ import { buildAttributionInstruction } from "./search/evidenceAttribution.js";
 import { evaluateCitationCoverage } from "./search/citationCoverage.js";
 import { evaluateSearchSources, detectSourceConflicts } from "./search/searchSourceEvaluator.js";
 import { scoreSearchAnswer } from "./search/searchQualityScorer.js";
+import { buildSearchQueryPlan, SEARCH_QUERY_SYSTEM_PROMPT } from "./search/searchQueryBuilder.js";
+import { executeSearchQueryPlan } from "./search/searchQueryExecutor.js";
 import { usageTracker } from "./usage/usageTracker.js";
 
 const DEFAULT_HISTORY_LIMIT = 10;
@@ -107,12 +109,35 @@ export async function handleAppMention(event) {
     }
 
     try {
-      logger.info(`🔎 Web search requested: reason=${searchDecision.reason} query=${searchDecision.query}`);
-      const searchResponse = await searchService.search({
-        text: searchDecision.query,
-        language: "ja",
-        maxResults: 5,
+      const queryPlanningStartedAt = Date.now();
+      const queryPlan = await buildSearchQueryPlan({
+        originalMessage: userMessage,
+        decision: searchDecision,
+        generateQueryPlan: process.env.SEARCH_QUERY_GENERATION_ENABLED === "false"
+          ? null
+          : async ({ originalMessage }) => {
+            const generated = await generate({
+              systemPrompt: SEARCH_QUERY_SYSTEM_PROMPT,
+              contents: [{ parts: [{ text: JSON.stringify({ userRequest: originalMessage }) }] }],
+            });
+            return generated.text;
+          },
       });
+      logger.info(
+        `🔎 Web search planned: reason=${searchDecision.reason} mode=${queryPlan.metadata.generatedBy} queryCount=${queryPlan.queries.length} intents=${queryPlan.queries.map(query => query.intent).join(",")} planningLatencyMs=${Date.now() - queryPlanningStartedAt} fallbackReason=${queryPlan.metadata.fallbackReason || "none"}`,
+      );
+      const searchResponse = await executeSearchQueryPlan({
+        plan: queryPlan,
+        searchService,
+        maxResultsPerQuery: 5,
+        maxTotalResults: 15,
+        concurrency: 2,
+      });
+      if (searchResponse.metadata.failedQueryCount > 0) {
+        logger.warn(
+          `Web search partially completed: failedQueries=${searchResponse.metadata.failedQueryCount} deduplicatedResults=${searchResponse.metadata.deduplicatedResultCount}`,
+        );
+      }
 
       const selection = selectEvidence(searchResponse, {
         maxResults: 5,
@@ -147,7 +172,7 @@ export async function handleAppMention(event) {
         authorityScore: item.authorityScore,
         ageDays: item.ageDays,
       }));
-      logger.info(`🔎 Web search completed: provider=${searchResponse.provider.name} results=${searchResponse.results.length} selected=${selection.resultCount}`);
+      logger.info(`🔎 Web search completed: provider=${searchResponse.provider.name} queries=${searchResponse.metadata.queryCount} results=${searchResponse.results.length} deduplicated=${searchResponse.metadata.deduplicatedResultCount} selected=${selection.resultCount}`);
     } catch (err) {
       logger.error(`Web search failed: ${err.message}`);
       await sendSlackMessage(channelId, threadTs, "Web検索に失敗しました。検索サービスの設定または利用状況を確認してください。");

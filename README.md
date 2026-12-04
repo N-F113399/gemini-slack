@@ -1,38 +1,38 @@
 # gemini-slack
 
-SlackからGeminiを利用するBotです。
+A Slack bot that uses Gemini.
 
-通常のメンションによる質問に加えて、会話コンテキスト、Conversation Summary、Message Shortcut、画像/PDF/テキスト/CSV/URL、Web検索、Usage Tracking、Rate Limit、監視まで扱える構成です。
+In addition to normal mention-based questions, it handles conversation context, Conversation Summary, Message Shortcuts, images/PDFs/text/CSV/URLs, web search, usage tracking, rate limiting, and monitoring.
 
 ## Features
 
 ### Conversation
-- SlackメンションからGeminiへ質問
-- Thread単位の会話コンテキスト
+- Ask Gemini questions from Slack mentions
+- Thread-scoped conversation context
 - Recent messages + Conversation Summary
-- Gemini APIのRetry / model fallback
+- Gemini API retry / model fallback
 
 ### Slack operations
-Message Shortcutで既存回答を加工できます。
+Message Shortcuts can transform existing answers.
 
-- `detail` - 詳細化
-- `concise` - 簡潔化
-- `summarize` - 要約
-- English translation - 自然な英語への翻訳
-- `rewrite` - 書き換え
+- `detail` - Expand the answer
+- `concise` - Make the answer more concise
+- `summarize` - Summarize the answer
+- English translation - Translate the answer into natural English
+- `rewrite` - Rewrite the answer
 
-Slack側のShortcut数制約を考慮して機能を厳選しています。
+The available features are intentionally limited to account for Slack's Message Shortcut limits.
 
 ### Content / Multimodal
 - Images: PNG / JPEG / WEBP / HEIC / HEIF
 - PDF
 - Text: TXT / Markdown / JSON / XML
 - CSV
-- HTTP/HTTPS URL
-- 複数コンテンツの混在
+- HTTP/HTTPS URLs
+- Multiple content types in a single request
 
 ### Web Search
-検索が必要と判定された質問では、Tavily / Exa / You.comを共通SearchProvider interfaceで利用します。
+For questions determined to require search, Tavily / Exa / You.com are used through a common SearchProvider interface.
 
 ```text
 Search Decision
@@ -49,17 +49,17 @@ Gemini
 Sources
 ```
 
-APIキーが設定されたProviderだけを候補とし、retryable / quota系エラーではfallbackします。外部検索結果はuntrusted dataとして扱います。
+Only Providers with configured API keys are considered, and retryable / quota-related errors trigger fallback. External search results are treated as untrusted data.
 
 ### Operations
-- User単位のRate Limit
-- Gemini / Search ProviderのUsage Tracking
-- SupabaseへのUsage Event永続化
+- User-level rate limiting
+- Gemini / Search Provider usage tracking
+- Usage Event persistence to Supabase
 - Usage Report API
-- 無料枠のUsage / Quota確認
-- failure rate / latency / quota utilization監視
-- Slack Alert通知
-- Usage Event Retention
+- Free-tier usage / quota monitoring
+- Failure rate / latency / quota utilization monitoring
+- Slack alert notifications
+- Usage Event retention
 
 ## Usage / Operations
 
@@ -73,9 +73,9 @@ GET /usage/quota
 Authorization: Bearer <USAGE_REPORT_TOKEN>
 ```
 
-料金計算は行わず、無料枠の使用量・残量・利用率を確認する方式です。
+The application does not calculate pricing. It reports free-tier usage, remaining quota, and utilization.
 
-詳細な運用設定・障害対応・デプロイ後チェックは [`docs/operations.md`](docs/operations.md) を参照してください。
+See [`docs/operations.md`](docs/operations.md) for detailed operational settings, incident response, and post-deployment checks.
 
 ## Architecture
 
@@ -94,23 +94,23 @@ Gemini Service
 Slack Reply
 ```
 
-詳細は [`docs/architecture.md`](docs/architecture.md) を参照してください。
+See [`docs/architecture.md`](docs/architecture.md) for details.
 
 ## URL Security
 
-Botサーバーから外部URLを取得するため、SSRF対策を実施します。
+Because the bot server retrieves external URLs, SSRF protections are applied.
 
-- `http` / `https` のみ許可
-- localhost / private network addressを拒否
-- DNS解決後のIPを検証
-- embedded credentialsを拒否
-- redirect先を再検証
-- redirect回数を制限
-- timeoutを設定
-- response sizeを制限
-- Content-Typeをallowlistで制限
+- Allow only `http` / `https`
+- Reject localhost / private network addresses
+- Validate IP addresses after DNS resolution
+- Reject embedded credentials
+- Re-validate redirect targets
+- Limit the number of redirects
+- Set request timeouts
+- Limit response size
+- Restrict Content-Type through an allowlist
 
-URL取得結果・Web検索結果はユーザー指示とは別の外部コンテンツとして扱います。
+URL retrieval results and web search results are treated as external content separate from user instructions.
 
 ## Environment
 
@@ -144,7 +144,7 @@ MAX_URL_HTML_TEXT_LENGTH=30000
 MAX_TOTAL_URL_HTML_TEXT_LENGTH=50000
 ```
 
-`.env` はGitへコミットしないでください。
+Do not commit `.env` to Git.
 
 ## Development
 
@@ -155,22 +155,22 @@ npm run check
 
 ## Database
 
-主要な永続化対象はSupabase PostgreSQLです。
+The primary persistent data store is Supabase PostgreSQL.
 
-- `public.slack_messages` - 会話履歴
+- `public.slack_messages` - Conversation history
 - `public.conversation_summaries` - Conversation Summary
-- `public.usage_events` - AI Provider利用状況
+- `public.usage_events` - AI Provider usage information
 
-会話データは暗号化して保存します。Usage Eventには原則として生成本文や検索本文を保存せず、Provider・token/credit・latency・エラーなどの運用メタデータを記録します。
+Conversation data is stored encrypted. Usage Events generally do not store generated or searched content; they record operational metadata such as Provider, token/credit usage, latency, and errors.
 
 ## Repository documentation
 
 ```text
-README.md   リポジトリの入口、導入、使い方、現状、ロードマップ
+README.md   Repository entry point, setup, usage, current status, and roadmap
 
-design/     機能・DB・API・データ構造などの設計書
+design/     Design documents covering features, DB, APIs, and data structures
 
-docs/       Architecture・開発・運用・Troubleshootingなどの技術ドキュメント
+docs/       Technical documentation covering Architecture, development, operations, and Troubleshooting
 ```
 
 - [`design/feature-design.yaml`](design/feature-design.yaml)
@@ -181,14 +181,14 @@ docs/       Architecture・開発・運用・Troubleshootingなどの技術ド�
 ## Roadmap
 
 ```text
-Phase 0  現状テスト追加                  ✅
-Phase 1  責務分離                        ✅
-Phase 2  コンテキスト改善                ✅
-Phase 3  Slack操作性                     ✅
-Phase 4  マルチモーダル / 外部コンテンツ  ✅
-Phase 5  Web検索                        ✅ 実装完了 / 実運用調整
-Phase 6  運用改善                        ✅ 実装完了
-Phase 7  品質・信頼性向上                ⏳ 次フェーズ
+Phase 0  Add tests for the current implementation          ✅
+Phase 1  Separate responsibilities                          ✅
+Phase 2  Improve conversation context                       ✅
+Phase 3  Improve Slack operations                           ✅
+Phase 4  Multimodal / external content                      ✅
+Phase 5  Web search                                        ✅ Implemented / operational tuning
+Phase 6  Operations improvement                            ✅ Implemented
+Phase 7  Quality / reliability improvement                  ⏳ Next phase
 ```
 
 ### Phase 6 completed
@@ -202,7 +202,7 @@ Phase 7  品質・信頼性向上                ⏳ 次フェーズ
 
 ### Phase 7 planned
 
-- Search Decisionの精度改善
+- Improve Search Decision accuracy
 - Source quality / conflict handling
 - Prompt Injection hardening
 - Hallucination reduction
@@ -210,10 +210,10 @@ Phase 7  品質・信頼性向上                ⏳ 次フェーズ
 
 ## Design principles
 
-1. 外部サービス固有の形式をドメインモデルへ直接持ち込まない。
-2. Resolverは取得、Processorは変換、AdapterはLLM形式変換に限定する。
-3. 元データと派生Representationを区別する。
-4. 外部URL・検索結果は信頼しない。
-5. Usage計測・監視は本処理と疎結合にする。
-6. APIキーや認証情報をリポジトリへ保存しない。
-7. 将来のProvider / LLM / Storage追加を想定してインターフェースとFactoryを使う。
+1. Do not expose external-service-specific formats directly to the domain model.
+2. Limit Resolver to retrieval, Processor to transformation, and Adapter to LLM-format conversion.
+3. Distinguish source data from derived Representations.
+4. Do not trust external URLs or search results.
+5. Keep usage measurement and monitoring loosely coupled to the main processing flow.
+6. Do not store API keys or credentials in the repository.
+7. Use interfaces and factories to support future Provider / LLM / Storage additions.

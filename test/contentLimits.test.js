@@ -37,7 +37,7 @@ test("truncateContentText preserves short content", () => {
 });
 
 test("truncateTextAtBlockBoundary prefers a complete paragraph", () => {
-  assert.deepEqual(truncateTextAtBlockBoundary("first\n\nsecond\n\nthird", 15), {
+  assert.deepEqual(truncateTextAtBlockBoundary("first\n\nsecond\n\nthird", 10), {
     text: "first",
     truncated: true,
     originalLength: 20,

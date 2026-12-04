@@ -295,19 +295,23 @@ function extractNodeText(node, maxLength = Infinity) {
       return;
     }
 
-    const childTextStart = output.length;
+    // Add structural delimiters around child traversal. Child text is emitted
+    // exactly once; appending a parent's collected child text duplicated every
+    // nested block in the previous implementation.
+    if (current.tag === "pre") append("\n" + codeFence + "\n");
+    else if (current.tag === "li") append("\n- ");
+    else if (/^h[1-6]$/.test(current.tag)) {
+      append("\n\n" + "#".repeat(Number(current.tag[1])) + " ");
+    } else if (current.tag === "th" || current.tag === "td") append(" | ");
+    else if (BLOCK_ELEMENTS.has(current.tag)) append("\n");
+
     for (const child of current.children || []) {
       visit(child);
       if (truncated) break;
     }
-    const childText = output.slice(childTextStart);
 
-    if (current.tag === "pre") append("\n" + codeFence + "\n" + childText.trim() + "\n" + codeFence + "\n");
-    else if (current.tag === "li") append("\n- " + childText.trim() + "\n");
-    else if (/^h[1-6]$/.test(current.tag)) append("\n\n" + "#".repeat(Number(current.tag[1])) + " " + childText.trim() + "\n\n");
-    else if (current.tag === "th" || current.tag === "td") append(" | " + childText.trim());
-    else if (current.tag === "tr") append(childText + "\n");
-    else if (BLOCK_ELEMENTS.has(current.tag)) append("\n" + childText.trim() + "\n");
+    if (current.tag === "pre") append("\n" + codeFence + "\n");
+    else if (current.tag === "li" || current.tag === "tr" || BLOCK_ELEMENTS.has(current.tag)) append("\n");
   }
 
   visit(node);
@@ -402,12 +406,13 @@ export function processHtmlContent(content) {
   const { maxUrlHtmlTextLength } = getContentLimits();
   const truncationStartedAt = Date.now();
   const normalized = truncateTextAtBlockBoundary(extracted.text, maxUrlHtmlTextLength);
+  const wasTruncated = extracted.truncated || normalized.truncated;
   const truncationTimeMs = Date.now() - truncationStartedAt;
   const processingTimeMs = Date.now() - startedAt;
   const originalHtmlBytes = content.original?.size ?? htmlBuffer.length;
 
   logger.info(
-    `HTML content extracted: originalHtmlBytes=${originalHtmlBytes} candidateCount=${extracted.candidateCount} selectedCandidate=${extracted.selectedCandidate} selectedCandidateScore=${extracted.selectedCandidateScore} extractedTextLength=${extracted.extractedTextLength} finalTextLength=${normalized.text.length} truncated=${normalized.truncated} extractionMethod=${extracted.method} parseTimeMs=${extracted.parseTimeMs} cleanupTimeMs=${extracted.cleanupTimeMs} selectionTimeMs=${extracted.selectionTimeMs} textExtractionTimeMs=${extracted.textExtractionTimeMs} normalizationTimeMs=${extracted.normalizationTimeMs} truncationTimeMs=${truncationTimeMs} totalProcessingTimeMs=${processingTimeMs}`,
+    `HTML content extracted: originalHtmlBytes=${originalHtmlBytes} candidateCount=${extracted.candidateCount} selectedCandidate=${extracted.selectedCandidate} selectedCandidateScore=${extracted.selectedCandidateScore} extractedTextLength=${extracted.extractedTextLength} finalTextLength=${normalized.text.length} truncated=${wasTruncated} extractionMethod=${extracted.method} parseTimeMs=${extracted.parseTimeMs} cleanupTimeMs=${extracted.cleanupTimeMs} selectionTimeMs=${extracted.selectionTimeMs} textExtractionTimeMs=${extracted.textExtractionTimeMs} normalizationTimeMs=${extracted.normalizationTimeMs} truncationTimeMs=${truncationTimeMs} totalProcessingTimeMs=${processingTimeMs}`,
   );
 
   return {
@@ -418,14 +423,14 @@ export function processHtmlContent(content) {
         type: REPRESENTATION_TYPES.TEXT,
         mimeType: "text/plain",
         text: normalized.text,
-        truncated: normalized.truncated,
+        truncated: wasTruncated,
         originalLength: normalized.originalLength,
       },
     ],
     metadata: {
       ...(content.metadata || {}),
       processedAs: "html",
-      textTruncated: normalized.truncated,
+      textTruncated: wasTruncated,
       originalHtmlBytes,
       extractedTextLength: extracted.extractedTextLength,
       finalTextLength: normalized.text.length,

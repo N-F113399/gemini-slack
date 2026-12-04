@@ -6,9 +6,9 @@ document:
   branch: "phase4/content-foundation"
   generated_at: "2026-09-01"
   directory_policy:
-    design: "機能・DB・API・データ構造などの設計書"
-    docs: "Architecture・開発・運用・Troubleshootingなどの技術ドキュメント"
-    readme: "リポジトリ入口。概要・導入・使い方・現状・ロードマップ"
+    design: "Design documents covering features, DB, APIs, and data structures"
+    docs: "Technical documents covering Architecture, development, operations, and Troubleshooting"
+    readme: "Repository entry point covering overview, setup, usage, current status, and roadmap"
 
 spreadsheet_keys:
   - phase
@@ -27,30 +27,30 @@ spreadsheet_keys:
 
 phases:
   - phase: 0
-    name: "現状テスト追加"
+    name: "Add tests for the current implementation"
     status: verified
     features:
       - feature_id: "P0-F01"
-        feature_name: "既存機能の回帰テスト"
+        feature_name: "Regression tests for existing functionality"
         status: verified
-        purpose: "主要な既存機能を単体テストで保護する。"
+        purpose: "Protect major existing functionality with unit tests."
         inputs: ["Slack event", "service mocks"]
-        processing: ["success/error/boundary casesを固定"]
+        processing: ["Fix success/error/boundary cases"]
         outputs: ["regression test suite"]
         errors: ["assertion failure"]
         configuration: []
         implementation_files: []
         test_files: ["test/*.test.js"]
-        notes: "後続Phaseの安全なリファクタリング基盤。"
+        notes: "Provides a safe foundation for subsequent phase refactoring."
 
   - phase: 1
-    name: "責務分離"
+    name: "Separate responsibilities"
     status: implemented
     features:
       - feature_id: "P1-F01"
-        feature_name: "Slack / Conversation / Gemini責務分離"
+        feature_name: "Separate Slack / Conversation / Gemini responsibilities"
         status: implemented
-        purpose: "Slack境界、会話Orchestration、Prompt、Gemini HTTP、DBを分離する。"
+        purpose: "Separate the Slack boundary, conversation orchestration, Prompt, Gemini HTTP, and DB responsibilities."
         inputs: ["Slack events", "messages", "prompt context"]
         processing: ["boundary/service separation", "common Slack response handling"]
         outputs: ["modular application services"]
@@ -66,16 +66,16 @@ phases:
           - "src/services/messageStore.js"
           - "src/services/db.js"
         test_files: ["test/*"]
-        notes: "External API固有形式はApplication/Domainへ直接漏らさない。"
+        notes: "Do not leak external API-specific formats directly into the Application/Domain layers."
 
   - phase: 2
-    name: "コンテキスト改善"
+    name: "Improve conversation context"
     status: implemented
     features:
       - feature_id: "P2-F01"
         feature_name: "Thread Context / Summary"
         status: implemented
-        purpose: "Thread単位の履歴とConversation SummaryをGeminiへ統合する。"
+        purpose: "Integrate thread-scoped history and Conversation Summary into Gemini requests."
         inputs: ["channel_id", "thread_ts", "recent messages", "summary"]
         processing: ["thread scoped retrieval", "summary update", "prompt ordering"]
         outputs: ["context-aware Gemini prompt"]
@@ -83,16 +83,16 @@ phases:
         configuration: ["HISTORY_MAX", "summary settings"]
         implementation_files: ["src/services/contextService.js", "src/services/conversationSummaryService.js", "src/services/gemini/promptBuilder.js"]
         test_files: ["test/*context*.test.js", "test/*summary*.test.js"]
-        notes: "Summaryと直近履歴を併用。"
+        notes: "Use Summary together with recent history."
 
   - phase: 3
-    name: "Slack操作性"
+    name: "Improve Slack operations"
     status: implemented
     features:
       - feature_id: "P3-F01"
         feature_name: "Message Shortcuts"
         status: implemented
-        purpose: "既存回答のdetail / concise / summarize / 英訳 / rewriteを提供する。"
+        purpose: "Provide detail / concise / summarize / English translation / rewrite operations for existing answers."
         inputs: ["selected Slack message"]
         processing: ["callback identification", "source message retrieval", "Gemini transformation"]
         outputs: ["transformed Slack response"]
@@ -100,7 +100,7 @@ phases:
         configuration: []
         implementation_files: ["src/services/slackShortcutService.js", "src/routes/slackShortcut.js"]
         test_files: ["test/slackShortcutService.test.js"]
-        notes: "Slack側のShortcut数制約を考慮し5機能に集約。regenerate / 日本語translateは個別Shortcutにしない。"
+        notes: "Consolidate into five features to account for Slack's Shortcut limit. Do not use separate Shortcuts for regeneration or Japanese translation."
 
   - phase: 4
     name: "Multimodal / External Content"
@@ -109,7 +109,7 @@ phases:
       - feature_id: "P4-F01"
         feature_name: "Content Domain Model"
         status: implemented
-        purpose: "入力をContent + Representation + Metadataで共通化する。"
+        purpose: "Unify inputs through Content + Representation + Metadata."
         inputs: ["text", "file", "remote content"]
         processing: ["source normalization", "representation selection"]
         outputs: ["normalized Content"]
@@ -117,12 +117,12 @@ phases:
         configuration: ["content limits"]
         implementation_files: ["src/services/content/contentTypes.js", "src/services/content/contentErrors.js", "src/services/content/adapters/geminiContentAdapter.js"]
         test_files: ["test/*content*.test.js"]
-        notes: "将来のDrive/Notion/GitHub等のResolver追加を想定。"
+        notes: "Designed for future Resolver additions such as Drive/Notion/GitHub."
 
       - feature_id: "P4-F02"
         feature_name: "Image / PDF / Text / CSV / URL"
         status: implemented
-        purpose: "主要な外部Contentを安全に取得・解析しGeminiへ渡す。"
+        purpose: "Safely retrieve and process major external Content types and pass them to Gemini."
         inputs: ["Slack files", "HTTP/HTTPS URLs"]
         processing: ["resolver", "MIME validation", "processor", "Gemini adapter"]
         outputs: ["Gemini input parts"]
@@ -130,7 +130,7 @@ phases:
         configuration: ["MAX_SLACK_FILE_SIZE", "MAX_URL_RESPONSE_SIZE", "MAX_CSV_ROWS", "MAX_CONTENT_TEXT_LENGTH"]
         implementation_files: ["src/services/content/*"]
         test_files: ["test/slackFileResolver.test.js", "test/*content*.test.js"]
-        notes: "URLはSSRF対策とredirect再検証を行う。"
+        notes: "URLs use SSRF protection and redirect re-validation."
 
   - phase: 5
     name: "Web Search"
@@ -139,7 +139,7 @@ phases:
       - feature_id: "P5-F01"
         feature_name: "Multi-provider Search"
         status: implemented
-        purpose: "Tavily / Exa / You.comを共通SearchProvider interfaceで利用する。"
+        purpose: "Use Tavily / Exa / You.com through a common SearchProvider interface."
         inputs: ["search query"]
         processing: ["search decision", "provider routing", "fallback", "limit enforcement"]
         outputs: ["normalized SearchResponse"]
@@ -147,12 +147,12 @@ phases:
         configuration: ["TAVILY_API_KEY", "EXA_API_KEY", "YDC_API_KEY", "SEARCH_PROVIDER_ORDER", "SEARCH_MAX_PROVIDER_ATTEMPTS"]
         implementation_files: ["src/services/search/*"]
         test_files: ["test/*Provider.test.js", "test/searchRouter.test.js", "test/searchIntegration.test.js"]
-        notes: "APIキー未設定Providerは候補から除外。Braveは対象外。"
+        notes: "Providers without API keys are excluded from candidates. Brave is not included."
 
       - feature_id: "P5-F02"
         feature_name: "Evidence / Sources"
         status: implemented
-        purpose: "検索結果をEvidenceとして選択し、Gemini ContextとSlack Sourcesへ統一的に利用する。"
+        purpose: "Select search results as Evidence and use them consistently for Gemini Context and Slack Sources."
         inputs: ["SearchResponse"]
         processing: ["URL dedupe", "ranking", "quality/freshness evaluation", "evidence selection"]
         outputs: ["Gemini search context", "Slack source links"]
@@ -160,7 +160,7 @@ phases:
         configuration: ["SEARCH_MAX_RESULTS"]
         implementation_files: ["src/services/search/evidenceSelector.js", "src/services/search/searchContextBuilder.js", "src/services/conversationService.js"]
         test_files: ["test/evidenceSelector.test.js", "test/searchSourcesDisplay.test.js", "test/searchIntegration.test.js"]
-        notes: "外部検索結果はuntrusted dataとして扱う。"
+        notes: "External search results are treated as untrusted data."
 
   - phase: 6
     name: "Operations"
@@ -169,7 +169,7 @@ phases:
       - feature_id: "P6-F01"
         feature_name: "Rate Limit"
         status: implemented
-        purpose: "Slack経由の連打によるAPI過剰消費を防止する。"
+        purpose: "Prevent excessive API consumption caused by repeated Slack requests."
         inputs: ["user id"]
         processing: ["fixed window in-memory counting", "retry-after calculation"]
         outputs: ["allow or rate-limit error"]
@@ -177,12 +177,12 @@ phases:
         configuration: ["RATE_LIMIT_MAX_REQUESTS", "RATE_LIMIT_WINDOW_MS"]
         implementation_files: ["src/services/rateLimitService.js", "src/routes/slackEvent.js"]
         test_files: ["test/rateLimitService.test.js"]
-        notes: "現状は単一プロセス前提。将来Redis等へ差し替え可能。"
+        notes: "Currently assumes a single process. Can be replaced with Redis or similar later."
 
       - feature_id: "P6-F02"
         feature_name: "Usage Tracking / Persistence"
         status: implemented
-        purpose: "Gemini/Searchのtoken・credit・latency・error等を記録する。"
+        purpose: "Record Gemini/Search token, credit, latency, error, and related usage data."
         inputs: ["provider usage events"]
         processing: ["in-memory event tracking", "Supabase persistence", "report aggregation"]
         outputs: ["usage_events", "usage report"]
@@ -190,12 +190,12 @@ phases:
         configuration: ["USAGE_TRACKER_MAX_EVENTS", "USAGE_REPORT_TOKEN"]
         implementation_files: ["src/services/usage/usageTracker.js", "src/services/usage/usageEventStore.js", "src/services/usage/usageReportService.js", "src/routes/usage.js"]
         test_files: ["test/usageTracker.test.js", "test/usageEventStore.test.js", "test/usageReportService.test.js"]
-        notes: "原則として生成本文・検索本文はUsage Eventへ保存しない。"
+        notes: "Do not store generated content or search content in Usage Events by default."
 
       - feature_id: "P6-F03"
         feature_name: "Cost / Monitoring / Retention"
         status: planned
-        purpose: "料金計算、監視・Alert、Usageデータ保持期間を運用可能な状態へ拡張する。"
+        purpose: "Extend pricing calculation, monitoring/alerts, and Usage data retention into an operationally usable state."
         inputs: ["usage events", "provider pricing"]
         processing: ["cost calculation", "threshold evaluation", "retention policy"]
         outputs: ["cost report", "alerts", "retention jobs"]
@@ -203,15 +203,15 @@ phases:
         configuration: ["pricing table", "alert thresholds", "retention period"]
         implementation_files: []
         test_files: []
-        notes: "次期実装対象。"
+        notes: "Planned for the next implementation phase."
 
 future_phases:
   - phase: 7
     name: "Quality / Reliability"
     status: planned
     features:
-      - "search decision tuning"
-      - "source quality and conflict handling"
-      - "prompt injection hardening"
-      - "hallucination reduction"
-      - "answer quality evaluation"
+      - "Search Decision tuning"
+      - "Source quality and conflict handling"
+      - "Prompt Injection hardening"
+      - "Hallucination reduction"
+      - "Answer quality evaluation"
