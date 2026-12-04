@@ -4,6 +4,7 @@ import { decideSearch } from "../src/services/search/searchDecision.js";
 import { buildSearchQueryPlan, SEARCH_QUERY_SYSTEM_PROMPT } from "../src/services/search/searchQueryBuilder.js";
 import { executeSearchQueryPlan } from "../src/services/search/searchQueryExecutor.js";
 import { evaluateSearchQualityCase } from "../src/services/search/searchQueryEvaluation.js";
+import { serializeSearchResults } from "../src/services/search/searchEvaluationReport.js";
 import { generate } from "../src/services/gemini/geminiService.js";
 import { createConfiguredSearchService } from "../src/services/search/searchServiceFactory.js";
 import { getConfiguredSearchProviderNames } from "../src/services/search/searchProviderFactory.js";
@@ -132,13 +133,7 @@ for (const testCase of evaluationCases) {
       provider: searchResponse.provider.name,
       usage: searchResponse.usage,
       metadata: searchResponse.metadata,
-      results: searchResponse.results.slice(0, 5).map(result => ({
-        title: result.source.title,
-        url: result.source.url,
-        highlights: result.evidence.highlights.slice(0, 2),
-        snippet: result.evidence.snippet,
-        queryIds: result.metadata.queryIds || [],
-      })),
+      results: serializeSearchResults(searchResponse.results),
     } : null,
   });
 }
