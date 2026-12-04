@@ -9,6 +9,7 @@ import slackCommandsRouter from "./src/routes/slackCommand.js";
 import slackShortcutRouter from "./src/routes/slackShortcut.js";
 import usageRouter from "./src/routes/usage.js";
 import usageQuotaRouter from "./src/routes/usageQuota.js";
+import searchQualityEvaluationRouter from "./src/routes/searchQualityEvaluation.js";
 import { usageTracker } from "./src/services/usage/usageTracker.js";
 import { usageMonitorScheduler } from "./src/services/monitoring/usageMonitorScheduler.js";
 import { usageRetentionScheduler } from "./src/services/usage/usageRetentionScheduler.js";
@@ -32,6 +33,7 @@ app.use("/slack/commands", verifySlackSignature, slackCommandsRouter);
 app.use("/slack/shortcuts", verifySlackSignature, slackShortcutRouter);
 app.use("/usage", usageRouter);
 app.use("/usage/quota", usageQuotaRouter);
+app.use("/internal/search-quality-evaluation", searchQualityEvaluationRouter);
 
 app.use((err, req, res, next) => {
   const response = handleError(err, "Express");
