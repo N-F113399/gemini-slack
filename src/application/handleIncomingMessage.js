@@ -4,7 +4,6 @@ import { buildContext } from "../services/contextService.js";
 import { updateSummaryIfNeeded } from "../services/conversationSummaryService.js";
 import { generate } from "../services/gemini/geminiService.js";
 import { buildPrompt } from "../services/gemini/promptBuilder.js";
-import { resolveMessageContents } from "../services/content/messageContentResolver.js";
 import { adaptContentsToGeminiParts } from "../services/content/adapters/geminiContentAdapter.js";
 import { ContentError } from "../services/content/contentErrors.js";
 import { createConfiguredSearchService } from "../services/search/searchServiceFactory.js";
@@ -22,9 +21,12 @@ import { usageTracker } from "../services/usage/usageTracker.js";
 const DEFAULT_HISTORY_LIMIT = 10;
 const DEFAULT_MAX_USER_MESSAGE_LENGTH = 4000;
 
-export async function handleIncomingMessage(request, { sendMessage } = {}) {
+export async function handleIncomingMessage(request, { sendMessage, resolveContents } = {}) {
   if (typeof sendMessage !== "function") {
     throw new TypeError("sendMessage must be a function");
+  }
+  if (typeof resolveContents !== "function") {
+    throw new TypeError("resolveContents must be a function");
   }
 
   const actorId = request?.actor?.id || null;
@@ -192,10 +194,7 @@ export async function handleIncomingMessage(request, { sendMessage } = {}) {
   }
 
   try {
-    const resolved = await resolveMessageContents({
-      files: attachments || [],
-      text: userMessage,
-    });
+    const resolved = await resolveContents({ attachments, text: userMessage });
     const resolvedParts = adaptContentsToGeminiParts(resolved.contents);
     inputParts.push(...resolvedParts.flatMap((part) => (
       wrapExternalGeminiPart(part, { source: "message content" })
