@@ -1,5 +1,6 @@
 import { handleIncomingMessage } from "../../application/handleIncomingMessage.js";
 import { sendSlackMessage } from "../../services/slackService.js";
+import { resolveMessageContents } from "../../services/content/messageContentResolver.js";
 
 export function normalizeSlackEvent(event = {}) {
   const files = Array.isArray(event.files) ? event.files : [];
@@ -39,5 +40,9 @@ export function createSlackMessageSender(sendSlackMessageImpl = sendSlackMessage
 export function handleSlackConversationEvent(event) {
   return handleIncomingMessage(normalizeSlackEvent(event), {
     sendMessage: createSlackMessageSender(),
+    resolveContents: ({ attachments, text }) => resolveMessageContents({
+      files: attachments,
+      text,
+    }),
   });
 }
