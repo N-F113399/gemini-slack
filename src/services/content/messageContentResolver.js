@@ -17,7 +17,7 @@ function getMaxContents() {
 }
 
 function getFileMimeType(file) {
-  return (file?.mimetype || file?.mime_type || "").toLowerCase();
+  return (file?.mimeType || file?.mimetype || file?.mime_type || "").toLowerCase();
 }
 
 export function isSupportedFile(file) {
