@@ -25,14 +25,14 @@ function getTimeoutMs() {
 }
 
 function getMimeType(file) {
-  return file.mimeType || "application/octet-stream";
+  return file.mimeType || file.mimetype || file.mime_type || "application/octet-stream";
 }
 
 export function validateSlackFile(file) {
   if (!file?.id) {
     throw new ContentError(CONTENT_ERROR_CODES.INVALID_CONTENT, "Attachment id is required");
   }
-  if (!file.downloadUrl) {
+  if (!(file.downloadUrl || file.url_private_download || file.url_private)) {
     throw new ContentError(CONTENT_ERROR_CODES.INVALID_CONTENT, "Attachment download URL is required");
   }
 
@@ -76,7 +76,8 @@ export async function downloadSlackFile(file) {
   const timeout = setTimeout(() => controller.abort(), getTimeoutMs());
 
   try {
-    const response = await fetch(file.downloadUrl, {
+    const downloadUrl = file.downloadUrl || file.url_private_download || file.url_private;
+    const response = await fetch(downloadUrl, {
       redirect: "manual",
       headers: {
         Authorization: `Bearer ${process.env.SLACK_BOT_TOKEN}`,
