@@ -268,6 +268,7 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
       totalTokens: usage.totalTokens,
       metadata: {
         model: result.model,
+        mcpToolCalls: result.mcpToolCallsExecuted || 0,
         citationCoverage,
         sourceQuality: searchSourceQuality,
         sourceConflicts: searchSourceConflicts,
