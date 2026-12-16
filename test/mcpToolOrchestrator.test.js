@@ -5,6 +5,7 @@ import { generateWithMcpTools } from "../src/services/mcp/mcpToolOrchestrator.js
 test("orchestrator executes tool calls and continues provider generation", async () => {
   const requests = [];
   const provider = {
+    capabilities: { toolCalling: true },
     async generate(request) {
       requests.push(request);
       if (requests.length === 1) {
@@ -55,6 +56,7 @@ test("orchestrator preserves normal generation when MCP has no available tools",
 
 test("orchestrator stops when the model exceeds the tool-call budget", async () => {
   const provider = {
+    capabilities: { toolCalling: true },
     async generate() {
       return {
         toolCalls: [
