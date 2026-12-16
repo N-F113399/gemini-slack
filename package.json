@@ -16,5 +16,8 @@
     "check": "node scripts/check.js",
     "evaluate:search": "node scripts/evaluateSearchQueryQuality.js",
     "evaluate:search:plan": "node scripts/evaluateSearchQueryQuality.js --plan-only"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
