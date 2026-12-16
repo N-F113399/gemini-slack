@@ -57,3 +57,30 @@ test("MCP runtime isolates a server that fails connection", async () => {
   assert.deepEqual(registered, ["healthy"]);
   await runtime.close();
 });
+
+test("MCP runtime waits for in-flight startup before closing clients", async () => {
+  let resolveConnect;
+  let closed = false;
+  const runtime = createMcpRuntime({
+    config: [{ id: "github", enabled: true, timeoutMs: 1000 }],
+    adapter: {
+      connect() {
+        return new Promise(resolve => {
+          resolveConnect = resolve;
+        });
+      },
+    },
+    registry: {
+      registerServer() {},
+      async discover() {},
+      getDefinitions() { return []; },
+      async close() { closed = true; },
+    },
+  });
+  const starting = runtime.start();
+  await Promise.resolve();
+  const closing = runtime.close();
+  resolveConnect({ async close() {} });
+  await Promise.all([starting, closing]);
+  assert.equal(closed, true);
+});
