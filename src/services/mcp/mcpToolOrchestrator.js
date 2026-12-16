@@ -57,6 +57,7 @@ export async function generateWithMcpTools({
             outputTokens: usageSeen.outputTokens ? accumulatedUsage.outputTokens : null,
             totalTokens: usageSeen.totalTokens ? accumulatedUsage.totalTokens : null,
           },
+          mcpToolCallsExecuted: callsExecuted,
         };
       }
       generationsWithTools += 1;
