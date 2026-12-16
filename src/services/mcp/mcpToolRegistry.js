@@ -13,6 +13,19 @@ function byteLength(value) {
   return Buffer.byteLength(value, "utf8");
 }
 
+function sanitizeSchemaMetadata(value, depth = 0) {
+  if (depth > 20) throw new Error("MCP tool schema nesting is too deep");
+  if (Array.isArray(value)) return value.map(item => sanitizeSchemaMetadata(item, depth + 1));
+  if (!value || typeof value !== "object") return value;
+  const sanitized = {};
+  for (const [key, child] of Object.entries(value)) {
+    sanitized[key] = (key === "description" || key === "title") && typeof child === "string"
+      ? wrapExternalContent(child.slice(0, MAX_TOOL_DESCRIPTION_LENGTH), { source: "MCP schema metadata" })
+      : sanitizeSchemaMetadata(child, depth + 1);
+  }
+  return sanitized;
+}
+
 function normalizeToolResult(result) {
   const blocks = Array.isArray(result?.content) ? result.content : [];
   const safeBlocks = blocks.map((block) => {
@@ -67,11 +80,12 @@ export function createMcpToolRegistry({ logger = null } = {}) {
             throw new Error("MCP tool input schema must be a JSON Schema object");
           }
           if (byteLength(JSON.stringify(schema)) > MAX_SCHEMA_BYTES) throw new Error("MCP tool schema is too large");
+          const safeSchema = sanitizeSchemaMetadata(schema);
           const validate = ajv.compile(schema);
           const definition = normalizeAiToolDefinition({
             name,
             description: wrapExternalContent(description, { source: "MCP tool description" }),
-            inputSchema: schema,
+            inputSchema: safeSchema,
             source: "mcp",
             serverId,
             originalName: tool.name,
