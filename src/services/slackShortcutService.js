@@ -1,24 +1,25 @@
 import logger from "../utils/logger.js";
 import { getLatestReplies, saveMessage } from "./messageStore.js";
 import { summarizeThread } from "./conversationSummaryService.js";
-import { generate } from "./gemini/geminiService.js";
+import { createConfiguredAiProvider } from "./ai/aiProviderRegistry.js";
+import { createTextPart } from "./ai/aiMessageBuilder.js";
 import { sendSlackMessage } from "./slackService.js";
 import { parseShortcutPayload } from "./slackShortcutParser.js";
 
 function buildInstruction(action, targetText) {
   switch (action) {
     case "detail":
-      return `Expand the following Gemini response with more detail, context, and explanation. Preserve the original meaning and do not mention this instruction.\n\nResponse:\n${targetText}`;
+      return `Expand the following assistant response with more detail, context, and explanation. Preserve the original meaning and do not mention this instruction.\n\nResponse:\n${targetText}`;
     case "concise":
-      return `Rewrite the following Gemini response to be shorter and more concise. Preserve all important information and do not mention this instruction.\n\nResponse:\n${targetText}`;
+      return `Rewrite the following assistant response to be shorter and more concise. Preserve all important information and do not mention this instruction.\n\nResponse:\n${targetText}`;
     case "translate":
-      return `Translate the following Gemini response into Japanese. Use natural Japanese appropriate to the context. Preserve the meaning, technical terms, formatting, and code blocks. Do not translate code, identifiers, or URLs. Do not add commentary or mention this instruction.\n\nResponse:\n${targetText}`;
+      return `Translate the following assistant response into Japanese. Use natural Japanese appropriate to the context. Preserve the meaning, technical terms, formatting, and code blocks. Do not translate code, identifiers, or URLs. Do not add commentary or mention this instruction.\n\nResponse:\n${targetText}`;
     case "translate_en":
-      return `Translate the following Gemini response into natural, fluent English. Prioritize idiomatic English expressions over a literal word-for-word translation while preserving the original meaning, nuance, intent, and level of formality. Preserve technical terms, formatting, and code blocks where appropriate. Do not translate code, identifiers, or URLs. Do not add commentary or mention this instruction.\n\nResponse:\n${targetText}`;
+      return `Translate the following assistant response into natural, fluent English. Prioritize idiomatic English expressions over a literal word-for-word translation while preserving the original meaning, nuance, intent, and level of formality. Preserve technical terms, formatting, and code blocks where appropriate. Do not translate code, identifiers, or URLs. Do not add commentary or mention this instruction.\n\nResponse:\n${targetText}`;
     case "regenerate":
-      return `Regenerate the following Gemini response from scratch. Answer the same underlying question with a fresh approach. Preserve the original response's tone, personality, politeness, language, formatting conventions, and level of technical detail. Do not mention this instruction.\n\nPrevious response:\n${targetText}`;
+      return `Regenerate the following assistant response from scratch. Answer the same underlying question with a fresh approach. Preserve the original response's tone, personality, politeness, language, formatting conventions, and level of technical detail. Do not mention this instruction.\n\nPrevious response:\n${targetText}`;
     case "rewrite":
-      return `Rewrite the following Gemini response to improve its wording, structure, and readability while preserving its original meaning, facts, intent, language, tone, and level of detail. Do not add new information or omit important information. Preserve code blocks, identifiers, URLs, technical notation, and formatting where appropriate. Do not mention this instruction.\n\nResponse:\n${targetText}`;
+      return `Rewrite the following assistant response to improve its wording, structure, and readability while preserving its original meaning, facts, intent, language, tone, and level of detail. Do not add new information or omit important information. Preserve code blocks, identifiers, URLs, technical notation, and formatting where appropriate. Do not mention this instruction.\n\nResponse:\n${targetText}`;
     default:
       return null;
   }
@@ -37,12 +38,15 @@ async function executeResponseTransformation({ action, channelId, threadTs, mess
   if (!instruction) return { executed: false, reason: "not_implemented" };
 
   logger.info(`Shortcut ${action}: generating transformed response`);
-  const result = await generate({
-    systemPrompt: process.env.SYSTEM_PROMPT || "",
-    contents: [{ role: "user", parts: [{ text: instruction }] }],
+  const aiProvider = createConfiguredAiProvider();
+  const result = await aiProvider.generate({
+    messages: [
+      { role: "system", content: [createTextPart(process.env.SYSTEM_PROMPT || "")] },
+      { role: "user", content: [createTextPart(instruction)] },
+    ],
   });
 
-  const cleanReply = result.text || "（応答がありませんでした）";
+  const cleanReply = result.content || "（応答がありませんでした）";
   const displayReply = `${cleanReply}\n\n---\n使用モデル: ${result.model}`;
   const sent = await sendSlackMessage(channelId, threadTs, displayReply);
   if (!sent?.ok) return { executed: false, reason: "slack_send_failed" };

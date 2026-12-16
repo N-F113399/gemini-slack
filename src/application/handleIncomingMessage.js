@@ -2,14 +2,14 @@ import logger from "../utils/logger.js";
 import { saveMessage } from "../services/messageStore.js";
 import { buildContext } from "../services/contextService.js";
 import { updateSummaryIfNeeded } from "../services/conversationSummaryService.js";
-import { generate } from "../services/gemini/geminiService.js";
-import { buildPrompt } from "../services/gemini/promptBuilder.js";
-import { adaptContentsToGeminiParts } from "../services/content/adapters/geminiContentAdapter.js";
+import { createConfiguredAiProvider } from "../services/ai/aiProviderRegistry.js";
+import { createAiMessages, createTextPart } from "../services/ai/aiMessageBuilder.js";
+import { adaptContentsToAiParts } from "../services/content/adapters/aiContentAdapter.js";
 import { ContentError } from "../services/content/contentErrors.js";
 import { createConfiguredSearchService } from "../services/search/searchServiceFactory.js";
 import { decideSearch } from "../services/search/searchDecision.js";
 import { selectEvidence, buildSelectedEvidenceText } from "../services/search/evidenceSelector.js";
-import { wrapExternalGeminiPart, wrapExternalContent } from "../services/security/externalContentGuard.js";
+import { wrapExternalAiPart, wrapExternalContent } from "../services/security/externalContentGuard.js";
 import { buildAttributionInstruction } from "../services/search/evidenceAttribution.js";
 import { evaluateCitationCoverage } from "../services/search/citationCoverage.js";
 import { evaluateSearchSources, detectSourceConflicts } from "../services/search/searchSourceEvaluator.js";
@@ -107,6 +107,14 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
     logger.error("Failed to build conversation context: " + err.message);
   }
 
+  let aiProvider;
+  try {
+    aiProvider = createConfiguredAiProvider();
+  } catch (err) {
+    logger.error(`AI provider configuration failed: ${err.message}`);
+    await reply("AIサービスの設定に問題があります。管理者に連絡してください。");
+    return;
+  }
   const searchDecision = decideSearch(userMessage);
   const inputParts = [];
   let searchSources = [];
@@ -129,11 +137,13 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
         generateQueryPlan: process.env.SEARCH_QUERY_GENERATION_ENABLED === "false"
           ? null
           : async ({ originalMessage }) => {
-            const generated = await generate({
-              systemPrompt: SEARCH_QUERY_SYSTEM_PROMPT,
-              contents: [{ parts: [{ text: JSON.stringify({ userRequest: originalMessage }) }] }],
+            const generated = await aiProvider.generate({
+              messages: [
+                { role: "system", content: [createTextPart(SEARCH_QUERY_SYSTEM_PROMPT)] },
+                { role: "user", content: [createTextPart(JSON.stringify({ userRequest: originalMessage }))] },
+              ],
             });
-            return generated.text;
+            return generated.content;
           },
       });
       logger.info(
@@ -158,14 +168,10 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
       });
       const searchContext = buildSelectedEvidenceText(selection);
       if (searchContext) {
-        inputParts.push({
-          text: buildAttributionInstruction(),
-        });
-        inputParts.push({
-          text: wrapExternalContent(searchContext, {
-            source: `web search (${searchResponse.provider.name})`,
-          }),
-        });
+        inputParts.push(createTextPart(buildAttributionInstruction()));
+        inputParts.push(createTextPart(wrapExternalContent(searchContext, {
+          source: `web search (${searchResponse.provider.name})`,
+        })));
       }
       searchSources = selection.items.map((item, index) => ({
         index: index + 1,
@@ -195,11 +201,15 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
 
   try {
     const resolved = await resolveContents({ attachments, text: userMessage });
-    const resolvedParts = adaptContentsToGeminiParts(resolved.contents);
-    inputParts.push(...resolvedParts.flatMap((part) => (
-      wrapExternalGeminiPart(part, { source: "message content" })
+    const resolvedParts = adaptContentsToAiParts(resolved.contents);
+    if (resolvedParts.some(part => part.type === "binary") && !aiProvider.capabilities.multimodalInput) {
+      await reply("現在選択されているAIサービスは、この添付ファイル形式に対応していません。");
+      return;
+    }
+    inputParts.push(...resolvedParts.flatMap(part => (
+      wrapExternalAiPart(part, { source: "message content" })
     )));
-    logger.info(`📎 Prepared ${resolved.fileCount} attachment(s) and ${resolved.urlCount} URL(s) for Gemini`);
+    logger.info(`📎 Prepared ${resolved.fileCount} attachment(s) and ${resolved.urlCount} URL(s) for AI provider`);
 
     if (resolved.unsupportedFiles.length > 0) {
       logger.info(`Ignoring ${resolved.unsupportedFiles.length} unsupported attachment(s)`);
@@ -218,7 +228,7 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
   }
 
   const systemPrompt = process.env.SYSTEM_PROMPT || "";
-  const contents = buildPrompt({
+  const messages = createAiMessages({
     systemPrompt,
     history: context.recentMessages,
     summary: context.summary,
@@ -227,12 +237,12 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
   });
 
   let result;
-  const geminiStartedAt = Date.now();
+  const generationStartedAt = Date.now();
   try {
-    result = await generate({ contents, systemPrompt });
+    result = await aiProvider.generate({ messages });
     const usage = result.usage || {};
     const citationCoverage = searchSources.length > 0
-      ? evaluateCitationCoverage(result.text || "", searchSources.length)
+      ? evaluateCitationCoverage(result.content || "", searchSources.length)
       : null;
     const qualityScore = searchSources.length > 0
       ? scoreSearchAnswer({
@@ -242,14 +252,14 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
       })
       : null;
     usageTracker.record({
-      provider: "gemini",
-      service: "gemini",
+      provider: result.provider,
+      service: "ai",
       operation: "generate",
       success: true,
-      latencyMs: Date.now() - geminiStartedAt,
-      inputTokens: usage.promptTokenCount ?? usage.inputTokenCount,
-      outputTokens: usage.candidatesTokenCount ?? usage.outputTokenCount,
-      totalTokens: usage.totalTokenCount,
+      latencyMs: Date.now() - generationStartedAt,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      totalTokens: usage.totalTokens,
       metadata: {
         model: result.model,
         citationCoverage,
@@ -266,19 +276,19 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
     }
   } catch (err) {
     usageTracker.record({
-      provider: "gemini",
-      service: "gemini",
+      provider: aiProvider.id,
+      service: "ai",
       operation: "generate",
       success: false,
-      latencyMs: Date.now() - geminiStartedAt,
+      latencyMs: Date.now() - generationStartedAt,
       metadata: { code: err?.code || null },
     });
-    logger.error(`Gemini API Error: ${err.message}`);
-    await reply("Gemini でエラーが発生しました。少し時間をおいて再度お試しください。");
+    logger.error(`AI provider error (${aiProvider.id}): ${err.message}`);
+    await reply("AIサービスでエラーが発生しました。少し時間をおいて再度お試しください。");
     return;
   }
 
-  const cleanReply = result.text || "（応答がありませんでした）";
+  const cleanReply = result.content || "（応答がありませんでした）";
   const sourceText = searchSources.length > 0
     ? `\n\nSources:\n${searchSources
       .map(source => `[${source.sourceId}] ${source.title}${source.url ? ` (${source.url})` : ""}`)

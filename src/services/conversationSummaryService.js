@@ -1,8 +1,8 @@
 import logger from "../utils/logger.js";
 import { getLatestReplies } from "./messageStore.js";
 import { getSummary, saveSummary } from "./conversationSummaryStore.js";
-import { generate } from "./gemini/geminiService.js";
-import { buildPrompt } from "./gemini/promptBuilder.js";
+import { createConfiguredAiProvider } from "./ai/aiProviderRegistry.js";
+import { createAiMessages } from "./ai/aiMessageBuilder.js";
 import {
   DEFAULT_TRIGGER_MESSAGES,
   DEFAULT_UPDATE_INTERVAL,
@@ -29,13 +29,14 @@ async function generateAndSaveSummary({ channel_id, thread_ts, messages, previou
     previousSummary: previousSummary?.summary || null,
     messages,
   });
-  const contents = buildPrompt({
+  const aiProvider = createConfiguredAiProvider();
+  const aiMessages = createAiMessages({
     systemPrompt: process.env.SYSTEM_PROMPT || "",
     history: [],
     userMessage: summaryPrompt,
   });
-  const result = await generate({ contents });
-  const summary = (result.text || "").trim();
+  const result = await aiProvider.generate({ messages: aiMessages });
+  const summary = (result.content || "").trim();
 
   if (!summary) {
     logger.warn(`Summary generation returned empty text for ${channel_id}/${thread_ts}`);

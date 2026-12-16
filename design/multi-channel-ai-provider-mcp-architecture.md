@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed design. This document is intended to be reviewed before implementation.
+Approved design. Implementation is being delivered incrementally by phase.
 
 ## 1. Context
 
