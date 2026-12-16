@@ -20,7 +20,7 @@ function toGeminiPart(part) {
     return { functionCall: { name: part.name, args: part.arguments || {} } };
   }
   if (part.type === "tool-result" && typeof part.name === "string") {
-    return { functionResponse: { name: part.name, response: part.content ?? {} } };
+    return { functionResponse: { name: part.name, response: typeof part.content === "string" ? { content: part.content } : (part.content ?? {}) } };
   }
   throw new TypeError(`Unsupported provider-neutral AI content part: ${part.type || "unknown"}`);
 }
@@ -83,14 +83,23 @@ export function createGeminiProvider({ generateImpl = generateGemini } = {}) {
     }),
     async generate(request = {}) {
       const normalized = toGeminiRequest(request);
-      const result = await generateImpl({
-        contents: normalized.contents,
-        systemPrompt: normalized.systemPrompt,
-        ...(normalized.model ? { model: normalized.model } : {}),
-        tools: normalized.tools,
-        generationOptions: normalized.generationOptions,
-        signal: request.signal,
-      });
+      let result;
+      try {
+        result = await generateImpl({
+          contents: normalized.contents,
+          systemPrompt: normalized.systemPrompt,
+          ...(normalized.model ? { model: normalized.model } : {}),
+          tools: normalized.tools,
+          generationOptions: normalized.generationOptions,
+          signal: request.signal,
+        });
+      } catch (error) {
+        const normalizedError = new Error(error?.message || "AI provider request failed", { cause: error });
+        normalizedError.code = "AI_PROVIDER_ERROR";
+        normalizedError.provider = "gemini";
+        normalizedError.providerCode = error?.code || null;
+        throw normalizedError;
+      }
       const usage = result?.usage || {};
       const toolCalls = Array.isArray(result?.toolCalls) ? result.toolCalls : [];
       return createAiGenerationResult({
@@ -98,7 +107,15 @@ export function createGeminiProvider({ generateImpl = generateGemini } = {}) {
         model: result?.model || process.env.GEMINI_MODEL || "gemini-flash-lite-latest",
         content: typeof result?.text === "string" ? result.text : "",
         toolCalls,
-        finishReason: toolCalls.length > 0 ? "tool_calls" : "stop",
+        finishReason: toolCalls.length > 0
+          ? "tool_calls"
+          : ({
+            MAX_TOKENS: "length",
+            SAFETY: "content_filter",
+            RECITATION: "content_filter",
+            BLOCKLIST: "content_filter",
+            PROHIBITED_CONTENT: "content_filter",
+          }[result?.finishReason] || "stop"),
         usage: {
           inputTokens: usage.promptTokenCount ?? usage.inputTokenCount,
           outputTokens: usage.candidatesTokenCount ?? usage.outputTokenCount,
