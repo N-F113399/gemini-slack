@@ -10,10 +10,11 @@ test("orchestrator executes tool calls and continues provider generation", async
       if (requests.length === 1) {
         return {
           content: "",
+          usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
           toolCalls: [{ id: "call-1", name: "github__get_issue", arguments: { number: 3 } }],
         };
       }
-      return { content: "Issue 3 is open", toolCalls: [] };
+      return { content: "Issue 3 is open", usage: { inputTokens: 20, outputTokens: 10, totalTokens: 30 }, toolCalls: [] };
     },
   };
   const registry = {
@@ -34,6 +35,7 @@ test("orchestrator executes tool calls and continues provider generation", async
     registry,
   });
   assert.equal(result.content, "Issue 3 is open");
+  assert.deepEqual(result.usage, { inputTokens: 30, outputTokens: 15, totalTokens: 45 });
   assert.equal(requests.length, 2);
   assert.equal(requests[0].tools[0].name, "github__get_issue");
   assert.equal(requests[1].messages.at(-2).role, "assistant");
