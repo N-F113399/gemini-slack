@@ -6,6 +6,7 @@ const MAX_TOOL_DESCRIPTION_LENGTH = 1000;
 const MAX_SCHEMA_BYTES = 32 * 1024;
 const MAX_RESULT_BYTES = 32 * 1024;
 const MAX_ARGUMENT_BYTES = 16 * 1024;
+const MAX_DISCOVERED_TOOLS = 200;
 const ajv = new Ajv2020({ allErrors: false, strict: false, validateSchema: true });
 
 function byteLength(value) {
@@ -49,6 +50,7 @@ export function createMcpToolRegistry({ logger = null } = {}) {
       try {
         const response = await entry.client.listTools();
         const discovered = Array.isArray(response?.tools) ? response.tools : [];
+        if (discovered.length > MAX_DISCOVERED_TOOLS) throw new Error("MCP server returned too many tools");
         const candidateTools = [];
         const names = new Set();
         for (const tool of discovered) {
@@ -68,7 +70,7 @@ export function createMcpToolRegistry({ logger = null } = {}) {
           const validate = ajv.compile(schema);
           const definition = normalizeAiToolDefinition({
             name,
-            description,
+            description: wrapExternalContent(description, { source: "MCP tool description" }),
             inputSchema: schema,
             source: "mcp",
             serverId,
@@ -117,6 +119,7 @@ export function createMcpToolRegistry({ logger = null } = {}) {
       return { name: toolCall.name, content: normalizeToolResult(result), isError: result?.isError === true };
     } catch (error) {
       const category = error?.code === "MCP_TIMEOUT" ? "Tool timed out." : "Tool execution failed.";
+      if (error?.code === "MCP_TIMEOUT") entry.server.available = false;
       logger?.warn?.(`MCP tool invocation failed (${entry.server.config.id}/${entry.originalName}): ${error?.code || "remote_error"}`);
       return { name: toolCall.name, content: JSON.stringify({ error: category }), isError: true };
     }
