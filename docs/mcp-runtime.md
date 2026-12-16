@@ -57,3 +57,10 @@ The existing SearchService remains separate and continues to handle web search.
 The first reviewed server profile is documented in [GitHub MCP Server Setup](./github-mcp-server.md). It uses the GitHub-hosted read-only endpoint, a repository-scoped fine-grained PAT, and an exact four-tool allowlist. The application validates the GitHub endpoint and header/allowlist consistency before connecting. Keep the server disabled until deployment secrets and repository scope have been reviewed.
 
 The GitHub profile is intentionally stricter than the generic MCP configuration: it rejects alternate hosts, write-capable tool names, missing Bearer authentication, and any `X-MCP-Tools` value that differs from the application allowlist.
+
+
+## Context7 remote MCP server
+
+The Context7 profile is documented in [Context7 MCP Server Setup](./context7-mcp-server.md). It uses the official hosted endpoint, Streamable HTTP, and exactly two core tools: `resolve-library-id` and `query-docs`. Authentication is optional; when configured, only a Bearer `Authorization` header is accepted.
+
+The application validates the exact Context7 endpoint and ordered two-tool allowlist. Context7 remains an independent optional server and does not replace SearchService or change the GitHub server configuration. Treat retrieved documentation and code examples as untrusted external content. Do not include credentials, personal data, proprietary source code, or confidential project details in Context7 queries.
