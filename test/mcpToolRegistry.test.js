@@ -157,3 +157,21 @@ test("registry isolates discovery failure to the affected MCP server", async () 
   assert.deepEqual(registry.getDefinitions().map(tool => tool.name), ["drive__list_files"]);
   await registry.close();
 });
+
+test("registry refuses allowlisted tools not explicitly marked read-only", async () => {
+  const registry = createMcpToolRegistry();
+  registry.registerServer(createServerConfig(), {
+    async listTools() {
+      return { tools: [{
+        name: "get_issue",
+        annotations: { readOnlyHint: false, destructiveHint: true },
+        description: "A mutating tool",
+        inputSchema: { type: "object" },
+      }] };
+    },
+    async close() {},
+  });
+  await registry.discover();
+  assert.deepEqual(registry.getDefinitions(), []);
+  await registry.close();
+});
