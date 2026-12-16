@@ -98,6 +98,7 @@ export function createMcpToolRegistry({ logger = null } = {}) {
         entry.available = true;
       } catch (error) {
         entry.available = false;
+        try { await entry.client.close(); } catch {}
         logger?.warn?.(`MCP server unavailable (${serverId}): discovery_failed`);
       }
     }
