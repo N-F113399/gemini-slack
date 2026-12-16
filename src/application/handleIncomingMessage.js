@@ -226,12 +226,12 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
   });
 
   let result;
-  const geminiStartedAt = Date.now();
+  const generationStartedAt = Date.now();
   try {
     result = await aiProvider.generate({ messages });
     const usage = result.usage || {};
     const citationCoverage = searchSources.length > 0
-      ? evaluateCitationCoverage(result.text || "", searchSources.length)
+      ? evaluateCitationCoverage(result.content || "", searchSources.length)
       : null;
     const qualityScore = searchSources.length > 0
       ? scoreSearchAnswer({
@@ -265,8 +265,8 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
     }
   } catch (err) {
     usageTracker.record({
-      provider: "gemini",
-      service: "gemini",
+      provider: aiProvider.id,
+      service: "ai",
       operation: "generate",
       success: false,
       latencyMs: Date.now() - geminiStartedAt,
@@ -277,7 +277,7 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
     return;
   }
 
-  const cleanReply = result.text || "（応答がありませんでした）";
+  const cleanReply = result.content || "（応答がありませんでした）";
   const sourceText = searchSources.length > 0
     ? `\n\nSources:\n${searchSources
       .map(source => `[${source.sourceId}] ${source.title}${source.url ? ` (${source.url})` : ""}`)
