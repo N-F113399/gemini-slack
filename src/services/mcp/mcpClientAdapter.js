@@ -1,0 +1,49 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+function withTimeout(promise, timeoutMs, label) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error(label), { code: "MCP_TIMEOUT" })), timeoutMs);
+      timer.unref?.();
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+export function createMcpClientAdapter({
+  ClientImpl = Client,
+  TransportImpl = StreamableHTTPClientTransport,
+} = {}) {
+  return {
+    async connect(server) {
+      const client = new ClientImpl({ name: "gemini-slack", version: "1.0.0" });
+      const transport = new TransportImpl(new URL(server.url), {
+        requestInit: { headers: server.headers },
+      });
+      try {
+        await withTimeout(client.connect(transport), server.timeoutMs, "MCP connection timed out");
+      } catch (error) {
+        await client.close().catch(() => {});
+        throw error;
+      }
+      return {
+        async listTools() {
+          return withTimeout(client.listTools(), server.timeoutMs, "MCP tool discovery timed out");
+        },
+        async callTool(name, args, signal) {
+          return withTimeout(
+            client.callTool({ name, arguments: args }, undefined, { signal }),
+            server.timeoutMs,
+            "MCP tool invocation timed out",
+          );
+        },
+        async close() {
+          await withTimeout(client.close(), Math.min(server.timeoutMs, 3000), "MCP client shutdown timed out")
+            .catch(() => {});
+        },
+      };
+    },
+  };
+}
