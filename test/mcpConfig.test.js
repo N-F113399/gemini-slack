@@ -106,3 +106,22 @@ test("MCP namespaced tool names stay within Gemini's 64-character limit", () => 
     nodeEnv: "test",
   }), /invalid or duplicate/);
 });
+
+test("runtime config mode isolates an invalid server entry", () => {
+  const invalid = structuredClone(valid.servers[0]);
+  invalid.readOnly = false;
+  const healthy = structuredClone(valid.servers[0]);
+  healthy.id = "drive";
+  healthy.url = "https://mcp.example.com/mcp";
+  healthy.headersEnv = [];
+  healthy.allowedTools = [];
+  const rejected = [];
+  const servers = parseMcpServerConfig({ servers: [invalid, healthy] }, {
+    env: {},
+    nodeEnv: "production",
+    isolateServerErrors: true,
+    onServerError: id => rejected.push(id),
+  });
+  assert.deepEqual(servers.map(server => server.id), ["drive"]);
+  assert.deepEqual(rejected, ["github"]);
+});
