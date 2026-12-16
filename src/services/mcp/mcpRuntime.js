@@ -3,6 +3,19 @@ import { parseMcpServerConfig } from "./mcpConfig.js";
 import { createMcpClientAdapter } from "./mcpClientAdapter.js";
 import { createMcpToolRegistry } from "./mcpToolRegistry.js";
 
+function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+async function connectWithRetry(adapter, server) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try { return await adapter.connect(server); } catch (error) {
+      lastError = error;
+      if (attempt < 2) await delay(250 * (2 ** attempt));
+    }
+  }
+  throw lastError;
+}
+
 export function createMcpRuntime({
   config = null,
   adapter = createMcpClientAdapter(),
@@ -26,7 +39,7 @@ export function createMcpRuntime({
       }
       await Promise.all(effectiveConfig.filter(server => server.enabled).map(async server => {
         try {
-          const client = await adapter.connect(server);
+          const client = await connectWithRetry(adapter, server);
           registry.registerServer(server, client);
         } catch (error) {
           logger.warn(`MCP server connection failed (${server.id}): ${error?.code || "connection_error"}`);
