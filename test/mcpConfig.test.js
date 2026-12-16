@@ -4,11 +4,11 @@ import { parseMcpServerConfig } from "../src/services/mcp/mcpConfig.js";
 
 const valid = {
   servers: [{
-    id: "github",
+    id: "demo",
     enabled: true,
     transport: "streamable-http",
     url: "http://localhost:4318/mcp",
-    headersEnv: ["GITHUB_MCP_AUTHORIZATION"],
+    headersEnv: ["DEMO_MCP_AUTHORIZATION"],
     allowedTools: ["get_issue"],
     readOnly: true,
     timeoutMs: 5000,
@@ -21,10 +21,10 @@ test("MCP config is disabled when unset", () => {
 
 test("MCP config resolves secret references without changing the configured URL", () => {
   const [server] = parseMcpServerConfig(JSON.stringify(valid), {
-    env: { GITHUB_MCP_AUTHORIZATION: "Bearer test-secret" },
+    env: { DEMO_MCP_AUTHORIZATION: "Bearer test-secret" },
     nodeEnv: "test",
   });
-  assert.equal(server.id, "github");
+  assert.equal(server.id, "demo");
   assert.equal(server.url, "http://localhost:4318/mcp");
   assert.deepEqual(server.headers, { authorization: "Bearer test-secret" });
   assert.equal(server.allowedTools[0], "get_issue");
@@ -49,7 +49,7 @@ test("MCP config rejects wildcard, duplicate, and invalid tool names", () => {
     const config = structuredClone(valid);
     config.servers[0].allowedTools = allowedTools;
     assert.throws(() => parseMcpServerConfig(config, {
-      env: { GITHUB_MCP_AUTHORIZATION: "Bearer test" },
+      env: { DEMO_MCP_AUTHORIZATION: "Bearer test" },
       nodeEnv: "test",
     }));
   }
@@ -69,7 +69,7 @@ test("MCP config rejects missing secrets and duplicate server identifiers", () =
   const duplicate = structuredClone(valid);
   duplicate.servers.push(structuredClone(valid.servers[0]));
   assert.throws(() => parseMcpServerConfig(duplicate, {
-    env: { GITHUB_MCP_AUTHORIZATION: "Bearer test" },
+    env: { DEMO_MCP_AUTHORIZATION: "Bearer test" },
     nodeEnv: "test",
   }), /unique/);
 });
@@ -83,16 +83,16 @@ test("disabled MCP servers do not require their referenced secrets", () => {
 
 test("MCP header values reject control characters", () => {
   assert.throws(() => parseMcpServerConfig(valid, {
-    env: { GITHUB_MCP_AUTHORIZATION: "Bearer bad\r\nInjected: yes" },
+    env: { DEMO_MCP_AUTHORIZATION: "Bearer bad\r\nInjected: yes" },
     nodeEnv: "test",
   }), /secret is missing or invalid/);
 });
 
 test("MCP header environment names support multi-part header names", () => {
   const config = structuredClone(valid);
-  config.servers[0].headersEnv = ["GITHUB_MCP_X_API_KEY"];
+  config.servers[0].headersEnv = ["DEMO_MCP_X_API_KEY"];
   const [server] = parseMcpServerConfig(config, {
-    env: { GITHUB_MCP_X_API_KEY: "test-api-key" },
+    env: { DEMO_MCP_X_API_KEY: "test-api-key" },
     nodeEnv: "test",
   });
   assert.deepEqual(server.headers, { "x-api-key": "test-api-key" });
@@ -100,9 +100,9 @@ test("MCP header environment names support multi-part header names", () => {
 
 test("MCP namespaced tool names stay within Gemini's 64-character limit", () => {
   const config = structuredClone(valid);
-  config.servers[0].allowedTools = ["a".repeat(57)];
+  config.servers[0].allowedTools = ["a".repeat(59)];
   assert.throws(() => parseMcpServerConfig(config, {
-    env: { GITHUB_MCP_AUTHORIZATION: "Bearer test" },
+    env: { DEMO_MCP_AUTHORIZATION: "Bearer test" },
     nodeEnv: "test",
   }), /invalid or duplicate/);
 });
@@ -123,5 +123,74 @@ test("runtime config mode isolates an invalid server entry", () => {
     onServerError: id => rejected.push(id),
   });
   assert.deepEqual(servers.map(server => server.id), ["drive"]);
-  assert.deepEqual(rejected, ["github"]);
+  assert.deepEqual(rejected, ["demo"]);
+});
+
+
+test("GitHub MCP config requires the official read-only endpoint and exact tool header", () => {
+  const config = {
+    servers: [{
+      id: "github",
+      enabled: true,
+      transport: "streamable-http",
+      url: "https://api.githubcopilot.com/mcp/readonly",
+      headersEnv: ["GITHUB_MCP_AUTHORIZATION", "GITHUB_MCP_X_MCP_TOOLS"],
+      allowedTools: ["get_file_contents", "issue_read", "search_issues", "pull_request_read"],
+      readOnly: true,
+      timeoutMs: 15000,
+    }],
+  };
+  const env = {
+    GITHUB_MCP_AUTHORIZATION: "Bearer test-token",
+    GITHUB_MCP_X_MCP_TOOLS: "get_file_contents,issue_read,search_issues,pull_request_read",
+  };
+  const [server] = parseMcpServerConfig(config, { env, nodeEnv: "production" });
+  assert.equal(server.url, "https://api.githubcopilot.com/mcp/readonly");
+  assert.deepEqual(server.headers, {
+    authorization: "Bearer test-token",
+    "x-mcp-tools": "get_file_contents,issue_read,search_issues,pull_request_read",
+  });
+});
+
+test("GitHub MCP config rejects alternate endpoints and unapproved tools", () => {
+  const config = {
+    servers: [{
+      id: "github",
+      enabled: true,
+      transport: "streamable-http",
+      url: "https://api.githubcopilot.com/mcp/readonly",
+      headersEnv: ["GITHUB_MCP_AUTHORIZATION", "GITHUB_MCP_X_MCP_TOOLS"],
+      allowedTools: ["get_file_contents", "create_pull_request"],
+      readOnly: true,
+      timeoutMs: 15000,
+    }],
+  };
+  const env = {
+    GITHUB_MCP_AUTHORIZATION: "Bearer test-token",
+    GITHUB_MCP_X_MCP_TOOLS: "get_file_contents,create_pull_request",
+  };
+  assert.throws(() => parseMcpServerConfig(config, { env, nodeEnv: "production" }), /approved read-only allowlist/);
+  const alternate = structuredClone(config);
+  alternate.servers[0].allowedTools = ["get_file_contents"];
+  alternate.servers[0].url = "https://example.com/mcp";
+  alternate.servers[0].headersEnv[1] = "GITHUB_MCP_X_MCP_TOOLS";
+  env.GITHUB_MCP_X_MCP_TOOLS = "get_file_contents";
+  assert.throws(() => parseMcpServerConfig(alternate, { env, nodeEnv: "production" }), /official hosted read-only endpoint/);
+});
+
+test("disabled GitHub MCP config does not require deployment secrets", () => {
+  const config = {
+    servers: [{
+      id: "github",
+      enabled: false,
+      transport: "streamable-http",
+      url: "https://api.githubcopilot.com/mcp/readonly",
+      headersEnv: ["GITHUB_MCP_AUTHORIZATION", "GITHUB_MCP_X_MCP_TOOLS"],
+      allowedTools: ["get_file_contents"],
+      readOnly: true,
+      timeoutMs: 15000,
+    }],
+  };
+  const [server] = parseMcpServerConfig(config, { env: {}, nodeEnv: "production" });
+  assert.deepEqual(server.headers, {});
 });

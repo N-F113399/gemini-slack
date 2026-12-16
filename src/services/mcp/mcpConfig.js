@@ -1,3 +1,5 @@
+import { validateGitHubMcpServerConfig } from "./githubMcpPolicy.js";
+
 const SERVER_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 const TOOL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]{0,127}$/;
@@ -120,7 +122,7 @@ export function parseMcpServerConfig(raw = process.env.MCP_SERVERS_CONFIG, {
       if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30000) {
         throw new Error("MCP timeoutMs must be an integer between 1000 and 30000");
       }
-      servers.push(Object.freeze({
+      const normalizedServer = Object.freeze({
         id: server.id,
         enabled: server.enabled,
         transport: server.transport,
@@ -129,7 +131,9 @@ export function parseMcpServerConfig(raw = process.env.MCP_SERVERS_CONFIG, {
         allowedTools: Object.freeze([...toolNames]),
         readOnly: true,
         timeoutMs,
-      }));
+      });
+      validateGitHubMcpServerConfig(normalizedServer);
+      servers.push(normalizedServer);
     } catch (error) {
       if (!isolateServerErrors) throw error;
       onServerError?.(serverId);
