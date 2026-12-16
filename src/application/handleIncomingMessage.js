@@ -17,6 +17,8 @@ import { scoreSearchAnswer } from "../services/search/searchQualityScorer.js";
 import { buildSearchQueryPlan, SEARCH_QUERY_SYSTEM_PROMPT } from "../services/search/searchQueryBuilder.js";
 import { executeSearchQueryPlan } from "../services/search/searchQueryExecutor.js";
 import { usageTracker } from "../services/usage/usageTracker.js";
+import { getMcpRuntime } from "../services/mcp/mcpRuntime.js";
+import { generateWithMcpTools } from "../services/mcp/mcpToolOrchestrator.js";
 
 const DEFAULT_HISTORY_LIMIT = 10;
 const DEFAULT_MAX_USER_MESSAGE_LENGTH = 4000;
@@ -239,7 +241,11 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
   let result;
   const generationStartedAt = Date.now();
   try {
-    result = await aiProvider.generate({ messages });
+    result = await generateWithMcpTools({
+      provider: aiProvider,
+      messages,
+      registry: getMcpRuntime().registry,
+    });
     const usage = result.usage || {};
     const citationCoverage = searchSources.length > 0
       ? evaluateCitationCoverage(result.content || "", searchSources.length)
