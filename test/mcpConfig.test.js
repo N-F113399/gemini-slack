@@ -97,3 +97,12 @@ test("MCP header environment names support multi-part header names", () => {
   });
   assert.deepEqual(server.headers, { "x-api-key": "test-api-key" });
 });
+
+test("MCP namespaced tool names stay within Gemini's 64-character limit", () => {
+  const config = structuredClone(valid);
+  config.servers[0].allowedTools = ["a".repeat(57)];
+  assert.throws(() => parseMcpServerConfig(config, {
+    env: { GITHUB_MCP_AUTHORIZATION: "Bearer test" },
+    nodeEnv: "test",
+  }), /invalid or duplicate/);
+});
