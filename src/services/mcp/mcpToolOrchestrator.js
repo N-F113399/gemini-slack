@@ -42,12 +42,15 @@ export async function generateWithMcpTools({
 
       conversation.push({
         role: "assistant",
-        content: result.toolCalls.map(call => ({
+        content: [
+          ...(result.content ? [{ type: "text", text: result.content }] : []),
+          ...result.toolCalls.map(call => ({
           type: "tool-call",
           id: call.id,
           name: call.name,
           arguments: call.arguments,
         })),
+        ],
       });
       const toolResults = [];
       for (const call of result.toolCalls) {
