@@ -173,3 +173,15 @@ test("toGeminiSchema rejects external references", () => {
     properties: { value: { $ref: "https://example.com/schema.json" } },
   }), /local/);
 });
+
+test("Gemini tool-call history preserves thought signatures", () => {
+  assert.deepEqual(toGeminiPart({
+    type: "tool-call",
+    name: "github__get_issue",
+    arguments: { number: 4 },
+    providerMetadata: { thoughtSignature: "signature-value" },
+  }), {
+    functionCall: { name: "github__get_issue", args: { number: 4 } },
+    thoughtSignature: "signature-value",
+  });
+});
