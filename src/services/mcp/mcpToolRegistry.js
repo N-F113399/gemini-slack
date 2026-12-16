@@ -1,10 +1,12 @@
-import Ajv from "ajv";
+import Ajv2020 from "ajv/dist/2020.js";
+import { wrapExternalContent } from "../security/externalContentGuard.js";
 import { normalizeAiToolDefinition } from "../ai/aiProvider.js";
 
 const MAX_TOOL_DESCRIPTION_LENGTH = 1000;
 const MAX_SCHEMA_BYTES = 32 * 1024;
 const MAX_RESULT_BYTES = 32 * 1024;
-const ajv = new Ajv({ allErrors: false, strict: false, validateSchema: true });
+const MAX_ARGUMENT_BYTES = 16 * 1024;
+const ajv = new Ajv2020({ allErrors: false, strict: false, validateSchema: true });
 
 function byteLength(value) {
   return Buffer.byteLength(value, "utf8");
@@ -14,7 +16,7 @@ function normalizeToolResult(result) {
   const blocks = Array.isArray(result?.content) ? result.content : [];
   const safeBlocks = blocks.map((block) => {
     if (block?.type === "text" && typeof block.text === "string") {
-      return { type: "text", text: block.text };
+      return { type: "text", text: wrapExternalContent(block.text, { source: "MCP tool result" }) };
     }
     if (block?.type === "image") return { type: "image", text: "[image content omitted]" };
     return { type: "text", text: "[unsupported MCP content omitted]" };
@@ -22,9 +24,6 @@ function normalizeToolResult(result) {
   const normalized = {
     isError: result?.isError === true,
     content: safeBlocks,
-    structuredContent: result?.structuredContent && typeof result.structuredContent === "object"
-      ? result.structuredContent
-      : undefined,
   };
   let serialized = JSON.stringify(normalized);
   if (byteLength(serialized) > MAX_RESULT_BYTES) {
@@ -102,10 +101,15 @@ export function createMcpToolRegistry({ logger = null } = {}) {
     if (signal?.aborted) {
       return { name: toolCall.name, content: JSON.stringify({ error: "Request deadline exceeded." }), isError: true };
     }
-    if (!toolCall.arguments || typeof toolCall.arguments !== "object" || Array.isArray(toolCall.arguments)) {
+    if (!toolCall.arguments || typeof toolCall.arguments !== "object" || Array.isArray(toolCall.arguments)
+      || ![Object.prototype, null].includes(Object.getPrototypeOf(toolCall.arguments))) {
       return { name: toolCall.name, content: JSON.stringify({ error: "Invalid tool arguments." }), isError: true };
     }
-    if (!entry.validate(toolCall.arguments)) {
+    let argumentBytes;
+    try { argumentBytes = byteLength(JSON.stringify(toolCall.arguments)); } catch {
+      return { name: toolCall.name, content: JSON.stringify({ error: "Invalid tool arguments." }), isError: true };
+    }
+    if (argumentBytes > MAX_ARGUMENT_BYTES || !entry.validate(toolCall.arguments)) {
       return { name: toolCall.name, content: JSON.stringify({ error: "Tool arguments failed schema validation." }), isError: true };
     }
     try {
@@ -119,7 +123,9 @@ export function createMcpToolRegistry({ logger = null } = {}) {
   }
 
   async function close() {
-    await Promise.all([...servers.values()].map(entry => entry.client.close().catch(() => {})));
+    await Promise.all([...servers.values()].map(async entry => {
+      try { await entry.client.close(); } catch {}
+    }));
     servers.clear();
     tools.clear();
   }
