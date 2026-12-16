@@ -71,6 +71,8 @@ function resolveHeaders(headersEnv, env, enabled, serverId) {
 export function parseMcpServerConfig(raw = process.env.MCP_SERVERS_CONFIG, {
   env = process.env,
   nodeEnv = process.env.NODE_ENV,
+  isolateServerErrors = false,
+  onServerError = null,
 } = {}) {
   if (raw === undefined || raw === null || raw === "") {
     return Object.freeze([]);
@@ -88,42 +90,50 @@ export function parseMcpServerConfig(raw = process.env.MCP_SERVERS_CONFIG, {
   }
 
   const ids = new Set();
-  return Object.freeze(parsed.servers.map((server) => {
-    if (!server || typeof server !== "object" || Array.isArray(server)) {
-      throw new Error("Each MCP server configuration must be an object");
-    }
-    assertOnlyKeys(server, ALLOWED_SERVER_KEYS, "server");
-    if (typeof server.id !== "string" || !SERVER_ID_PATTERN.test(server.id) || ids.has(server.id)) {
-      throw new Error("MCP server IDs must be unique lowercase identifiers");
-    }
-    ids.add(server.id);
-    if (typeof server.enabled !== "boolean") throw new Error("MCP server enabled must be a boolean");
-    if (server.transport !== "streamable-http") throw new Error("Only streamable-http MCP transport is supported");
-    if (server.readOnly !== true) throw new Error("MCP servers must explicitly declare readOnly=true");
-    if (!Array.isArray(server.allowedTools) || server.allowedTools.length > 50) {
-      throw new Error("MCP allowedTools must be an array of at most 50 exact tool names");
-    }
-    const toolNames = new Set();
-    for (const name of server.allowedTools) {
-      if (typeof name !== "string" || !TOOL_NAME_PATTERN.test(name) || toolNames.has(name)
-        || `${server.id}__${name}`.length > 64) {
-        throw new Error("MCP allowedTools contains an invalid or duplicate tool name");
+  const servers = [];
+  for (const server of parsed.servers) {
+    const serverId = typeof server?.id === "string" && SERVER_ID_PATTERN.test(server.id) ? server.id : "unknown";
+    try {
+      if (!server || typeof server !== "object" || Array.isArray(server)) {
+        throw new Error("Each MCP server configuration must be an object");
       }
-      toolNames.add(name);
+      assertOnlyKeys(server, ALLOWED_SERVER_KEYS, "server");
+      if (typeof server.id !== "string" || !SERVER_ID_PATTERN.test(server.id) || ids.has(server.id)) {
+        throw new Error("MCP server IDs must be unique lowercase identifiers");
+      }
+      ids.add(server.id);
+      if (typeof server.enabled !== "boolean") throw new Error("MCP server enabled must be a boolean");
+      if (server.transport !== "streamable-http") throw new Error("Only streamable-http MCP transport is supported");
+      if (server.readOnly !== true) throw new Error("MCP servers must explicitly declare readOnly=true");
+      if (!Array.isArray(server.allowedTools) || server.allowedTools.length > 50) {
+        throw new Error("MCP allowedTools must be an array of at most 50 exact tool names");
+      }
+      const toolNames = new Set();
+      for (const name of server.allowedTools) {
+        if (typeof name !== "string" || !TOOL_NAME_PATTERN.test(name) || toolNames.has(name)
+          || `${server.id}__${name}`.length > 64) {
+          throw new Error("MCP allowedTools contains an invalid or duplicate tool name");
+        }
+        toolNames.add(name);
+      }
+      const timeoutMs = server.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+      if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30000) {
+        throw new Error("MCP timeoutMs must be an integer between 1000 and 30000");
+      }
+      servers.push(Object.freeze({
+        id: server.id,
+        enabled: server.enabled,
+        transport: server.transport,
+        url: validateServerUrl(server.url, { nodeEnv }),
+        headers: resolveHeaders(server.headersEnv ?? [], env, server.enabled, server.id),
+        allowedTools: Object.freeze([...toolNames]),
+        readOnly: true,
+        timeoutMs,
+      }));
+    } catch (error) {
+      if (!isolateServerErrors) throw error;
+      onServerError?.(serverId);
     }
-    const timeoutMs = server.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30000) {
-      throw new Error("MCP timeoutMs must be an integer between 1000 and 30000");
-    }
-    return Object.freeze({
-      id: server.id,
-      enabled: server.enabled,
-      transport: server.transport,
-      url: validateServerUrl(server.url, { nodeEnv }),
-      headers: resolveHeaders(server.headersEnv ?? [], env, server.enabled, server.id),
-      allowedTools: Object.freeze([...toolNames]),
-      readOnly: true,
-      timeoutMs,
-    });
-  }));
+  }
+  return Object.freeze(servers);
 }
