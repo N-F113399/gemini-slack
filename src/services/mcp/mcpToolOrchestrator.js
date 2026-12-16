@@ -20,7 +20,9 @@ export async function generateWithMcpTools({
   if (!provider || typeof provider.generate !== "function") throw new TypeError("provider.generate is required");
   if (!Array.isArray(messages)) throw new TypeError("messages must be an array");
   const tools = registry?.getDefinitions?.() || [];
-  if (tools.length === 0) return provider.generate({ messages, signal });
+  if (tools.length === 0 || provider.capabilities?.toolCalling !== true) {
+    return provider.generate({ messages, signal });
+  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(new Error("MCP request deadline exceeded")), requestTimeoutMs);
