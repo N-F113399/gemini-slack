@@ -16,6 +16,12 @@ function toGeminiPart(part) {
       },
     };
   }
+  if (part.type === "tool-call" && typeof part.name === "string") {
+    return { functionCall: { name: part.name, args: part.arguments || {} } };
+  }
+  if (part.type === "tool-result" && typeof part.name === "string") {
+    return { functionResponse: { name: part.name, response: part.content ?? {} } };
+  }
   throw new TypeError(`Unsupported provider-neutral AI content part: ${part.type || "unknown"}`);
 }
 
@@ -50,7 +56,7 @@ export function createGeminiProvider({ generateImpl = generateGemini } = {}) {
     capabilities: Object.freeze({
       textGeneration: true,
       multimodalInput: true,
-      toolCalling: false,
+      toolCalling: true,
     }),
     async generate(request = {}) {
       const normalized = toGeminiRequest(request);
@@ -58,7 +64,7 @@ export function createGeminiProvider({ generateImpl = generateGemini } = {}) {
         contents: normalized.contents,
         systemPrompt: normalized.systemPrompt,
         ...(normalized.model ? { model: normalized.model } : {}),
-        generationOptions: normalized.generationOptions,
+        tools: normalized.tools,\n        generationOptions: normalized.generationOptions,\n        signal: request.signal,
       });
       const usage = result?.usage || {};
       return createAiGenerationResult({
