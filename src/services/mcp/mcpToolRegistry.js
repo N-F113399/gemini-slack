@@ -35,6 +35,12 @@ function normalizeToolResult(result) {
     if (block?.type === "image") return { type: "image", text: "[image content omitted]" };
     return { type: "text", text: "[unsupported MCP content omitted]" };
   });
+  if (safeBlocks.length === 0 && result?.structuredContent !== undefined) {
+    const structuredText = JSON.stringify(result.structuredContent);
+    if (typeof structuredText === "string") {
+      safeBlocks.push({ type: "text", text: wrapExternalContent(structuredText, { source: "MCP structured tool result" }) });
+    }
+  }
   const normalized = {
     isError: result?.isError === true,
     content: safeBlocks,
