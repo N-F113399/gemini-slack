@@ -94,6 +94,7 @@ export async function generate({ contents, systemPrompt, model = null, tools = [
   let responseModel = modelName;
   let replyText = null;
   let usageMetadata = null;
+  let responseData = null;
   let lastErrorMsg = null;
   let failed = false;
 
@@ -132,6 +133,7 @@ export async function generate({ contents, systemPrompt, model = null, tools = [
     }
 
     if (res.ok) {
+      responseData = data;
       const candidateText = getGeminiResponseText(data);
       replyText = candidateText ? candidateText.replace(/\n\n---\n使用モデル:.*$/s, "").trim() : "";
       responseModel = data?.modelVersion || currentModel;
@@ -167,7 +169,7 @@ export async function generate({ contents, systemPrompt, model = null, tools = [
 
   return {
     text: replyText || "",
-    toolCalls: getGeminiResponseToolCalls(data),
+    toolCalls: getGeminiResponseToolCalls(responseData),
     model: responseModel,
     usage: usageMetadata,
   };
