@@ -188,7 +188,8 @@ docs/       Technical documentation covering Architecture, development, operatio
 - [`docs/architecture.md`](docs/architecture.md)
 - [`docs/operations.md`](docs/operations.md)
 - [`docs/mcp-runtime.md`](docs/mcp-runtime.md)
-- [`docs/github-mcp-server.md`](docs/github-mcp-server.md)\n- [`docs/context7-mcp-server.md`](docs/context7-mcp-server.md)
+- [`docs/github-mcp-server.md`](docs/github-mcp-server.md)
+- [`docs/context7-mcp-server.md`](docs/context7-mcp-server.md)
 
 ## Roadmap
 
