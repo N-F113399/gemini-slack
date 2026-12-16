@@ -114,15 +114,18 @@ export function createMcpToolRegistry({ logger = null } = {}) {
     if (argumentBytes > MAX_ARGUMENT_BYTES || !entry.validate(toolCall.arguments)) {
       return { name: toolCall.name, content: JSON.stringify({ error: "Tool arguments failed schema validation." }), isError: true };
     }
+    const startedAt = Date.now();
     try {
       const result = await entry.server.client.callTool(entry.originalName, toolCall.arguments, signal);
-      return { name: toolCall.name, content: normalizeToolResult(result), isError: result?.isError === true };
+      const isError = result?.isError === true;
+      logger?.info?.(`MCP tool invocation completed (${entry.server.config.id}/${entry.originalName}): durationMs=${Date.now() - startedAt} outcome=${isError ? "remote_error" : "success"}`);
+      return { name: toolCall.name, content: normalizeToolResult(result), isError };
     } catch (error) {
       const timedOut = error?.code === "MCP_TIMEOUT" || error?.code === "REQUEST_TIMEOUT"
         || /timeout/i.test(error?.name || "") || /timed out/i.test(error?.message || "");
       const category = timedOut ? "Tool timed out." : "Tool execution failed.";
       if (timedOut) entry.server.available = false;
-      logger?.warn?.(`MCP tool invocation failed (${entry.server.config.id}/${entry.originalName}): ${error?.code || "remote_error"}`);
+      logger?.warn?.(`MCP tool invocation failed (${entry.server.config.id}/${entry.originalName}): durationMs=${Date.now() - startedAt} category=${timedOut ? "timeout" : "remote_error"}`);
       return { name: toolCall.name, content: JSON.stringify({ error: category }), isError: true };
     }
   }
