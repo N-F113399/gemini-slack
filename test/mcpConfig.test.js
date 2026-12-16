@@ -77,7 +77,7 @@ test("MCP config rejects missing secrets and duplicate server identifiers", () =
 test("disabled MCP servers do not require their referenced secrets", () => {
   const config = structuredClone(valid);
   config.servers[0].enabled = false;
-  const [server] = parseMcpServerConfig(config, { env: {}, nodeEnv: "production" });
+  const [server] = parseMcpServerConfig(config, { env: {}, nodeEnv: "test" });
   assert.deepEqual(server.headers, {});
 });
 
