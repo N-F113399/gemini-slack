@@ -26,6 +26,7 @@ test("MCP adapter connects with Streamable HTTP and forwards bounded tool reques
   assert.equal(connectedTransport.url.href, server.url);
   assert.deepEqual(clientOptions.versionNegotiation, { mode: "auto" });
   assert.deepEqual(connectedTransport.options.requestInit.headers, server.headers);
+  assert.equal(connectedTransport.options.requestInit.redirect, "error");
   await client.callTool("get_issue", { number: 5 }, null);
   assert.deepEqual(callArguments[0], { name: "get_issue", arguments: { number: 5 } });
   assert.equal(callArguments[1].timeout, 2000);
