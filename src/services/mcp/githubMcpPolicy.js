@@ -28,6 +28,8 @@ export function validateGitHubMcpServerConfig(server) {
     throw new Error("GitHub MCP contains a tool outside the approved read-only allowlist");
   }
 
+  if (!server.enabled) return server;
+
   const configuredTools = server.headers?.["x-mcp-tools"];
   if (typeof configuredTools !== "string" || !configuredTools.trim()) {
     throw new Error("GitHub MCP requires an explicit X-MCP-Tools header");
