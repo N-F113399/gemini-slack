@@ -26,7 +26,7 @@ test("registry exposes only allowlisted namespaced tools and validates arguments
           description: "Read an issue",
           inputSchema: {
             type: "object",
-            properties: { number: { type: "integer", minimum: 1 } },
+            properties: { number: { type: "integer", minimum: 1, description: "Issue number" } },
             required: ["number"],
             additionalProperties: false,
           },
@@ -49,6 +49,7 @@ test("registry exposes only allowlisted namespaced tools and validates arguments
   await registry.discover();
 
   assert.deepEqual(registry.getDefinitions().map(tool => tool.name), ["github__get_issue"]);
+  assert.match(registry.getDefinitions()[0].inputSchema.properties.number.description, /BEGIN UNTRUSTED EXTERNAL CONTENT/);
   const invalid = await registry.execute({ name: "github__get_issue", arguments: { number: 0 } });
   assert.equal(invalid.isError, true);
   assert.equal(calls, 0);
@@ -56,6 +57,7 @@ test("registry exposes only allowlisted namespaced tools and validates arguments
   const result = await registry.execute({ name: "github__get_issue", arguments: { number: 7 } });
   assert.equal(result.isError, false);
   assert.match(result.content, /Issue 7/);
+  assert.match(result.content, /BEGIN UNTRUSTED EXTERNAL CONTENT/);
   assert.equal(calls, 1);
 
   const unknown = await registry.execute({ name: "github__delete_issue", arguments: {} });
@@ -100,5 +102,27 @@ test("registry bounds oversized tool results", async () => {
   const result = await registry.execute({ name: "github__get_issue", arguments: {} });
   assert.ok(Buffer.byteLength(result.content) < 1024);
   assert.match(result.content, /exceeded the configured size limit/);
+  await registry.close();
+});
+
+test("registry disables a session after an ambiguous invocation timeout", async () => {
+  const registry = createMcpToolRegistry();
+  registry.registerServer(createServerConfig(), {
+    async listTools() {
+      return { tools: [{
+        name: "get_issue",
+        description: "Read issue",
+        inputSchema: { type: "object" },
+      }] };
+    },
+    async callTool() {
+      throw Object.assign(new Error("request timed out"), { code: "REQUEST_TIMEOUT" });
+    },
+    async close() {},
+  });
+  await registry.discover();
+  const result = await registry.execute({ name: "github__get_issue", arguments: {} });
+  assert.equal(result.isError, true);
+  assert.deepEqual(registry.getDefinitions(), []);
   await registry.close();
 });
