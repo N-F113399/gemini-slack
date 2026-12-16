@@ -4,7 +4,7 @@ import { createAiGenerationResult } from "../aiProvider.js";
 
 const GEMINI_SCHEMA_FIELDS = new Set([
   "type", "nullable", "required", "format", "description", "properties", "items", "enum", "anyOf",
-  "$ref", "$defs",
+  "$ref", "$defs", "definitions",
 ]);
 
 export function toGeminiSchema(schema, depth = 0) {
@@ -14,9 +14,9 @@ export function toGeminiSchema(schema, depth = 0) {
   const converted = {};
   for (const [key, value] of Object.entries(schema)) {
     if (!GEMINI_SCHEMA_FIELDS.has(key)) continue;
-    if (key === "properties" || key === "$defs") {
+    if (key === "properties" || key === "$defs" || key === "definitions") {
       if (!value || typeof value !== "object" || Array.isArray(value)) continue;
-      const targetKey = key === "$defs" ? "defs" : "properties";
+      const targetKey = key === "properties" ? "properties" : "defs";
       converted[targetKey] = Object.fromEntries(
         Object.entries(value).map(([name, child]) => [name, toGeminiSchema(child, depth + 1)]),
       );
@@ -26,14 +26,15 @@ export function toGeminiSchema(schema, depth = 0) {
       if (!Array.isArray(value)) throw new TypeError("Gemini anyOf schema must be an array");
       converted.anyOf = value.map(child => toGeminiSchema(child, depth + 1));
     } else if (key === "$ref") {
-      if (typeof value !== "string" || !value.startsWith("#/$defs/")) {
-        throw new TypeError("Gemini tool schemas support only local $defs references");
+      if (typeof value !== "string" || (!value.startsWith("#/$defs/") && !value.startsWith("#/definitions/"))) {
+        throw new TypeError("Gemini tool schemas support only local definitions references");
       }
-      converted.ref = value.replace("#/$defs/", "#/defs/");
+      converted.ref = value.replace("#/$defs/", "#/defs/").replace("#/definitions/", "#/defs/");
     } else if (key === "type" && Array.isArray(value)) {
       const nonNullTypes = value.filter(type => type !== "null");
-      if (nonNullTypes.length !== 1) throw new TypeError("Gemini tool schemas support one non-null type");
-      converted.type = nonNullTypes[0];
+      if (nonNullTypes.length === 0) throw new TypeError("Gemini tool schemas require a non-null type");
+      if (nonNullTypes.length === 1) converted.type = nonNullTypes[0];
+      else converted.anyOf = nonNullTypes.map(type => ({ type }));
       if (nonNullTypes.length !== value.length) converted.nullable = true;
     } else if (key === "enum" && Array.isArray(value)) {
       converted.enum = value;
