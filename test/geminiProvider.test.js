@@ -68,3 +68,49 @@ test("Gemini provider rejects unsupported message content parts", async () => {
     /Unsupported/,
   );
 });
+
+test("toGeminiRequest maps neutral tool definitions and tool result messages", () => {
+  const request = toGeminiRequest({
+    messages: [
+      { role: "assistant", content: [{ type: "tool-call", name: "github__get_issue", arguments: { number: 12 } }] },
+      { role: "tool", content: [{ type: "tool-result", name: "github__get_issue", content: { title: "Bug" } }] },
+    ],
+    tools: [{
+      name: "github__get_issue",
+      description: "Read an issue",
+      inputSchema: { type: "object", properties: { number: { type: "integer" } } },
+      source: "mcp",
+      serverId: "github",
+    }],
+    generationOptions: { temperature: 0.2 },
+  });
+
+  assert.deepEqual(request.tools, [{
+    name: "github__get_issue",
+    description: "Read an issue",
+    parameters: { type: "object", properties: { number: { type: "integer" } } },
+  }]);
+  assert.deepEqual(request.contents, [
+    { role: "model", parts: [{ functionCall: { name: "github__get_issue", args: { number: 12 } } }] },
+    { role: "user", parts: [{ functionResponse: { name: "github__get_issue", response: { title: "Bug" } } }] },
+  ]);
+  assert.deepEqual(request.generationOptions, { temperature: 0.2 });
+});
+
+test("Gemini provider normalizes returned function calls", async () => {
+  const provider = createGeminiProvider({
+    generateImpl: async () => ({
+      text: "",
+      model: "gemini-test",
+      toolCalls: [{ name: "github__get_issue", arguments: { number: 12 } }],
+      usage: {},
+    }),
+  });
+  const result = await provider.generate({ messages: [] });
+  assert.deepEqual(result.toolCalls, [{
+    id: null,
+    name: "github__get_issue",
+    arguments: { number: 12 },
+  }]);
+  assert.equal(result.finishReason, "tool_calls");
+});
