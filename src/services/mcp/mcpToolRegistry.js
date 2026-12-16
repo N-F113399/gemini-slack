@@ -118,8 +118,9 @@ export function createMcpToolRegistry({ logger = null } = {}) {
     try {
       const result = await entry.server.client.callTool(entry.originalName, toolCall.arguments, signal);
       const isError = result?.isError === true;
+      const content = normalizeToolResult(result);
       logger?.info?.(`MCP tool invocation completed (${entry.server.config.id}/${entry.originalName}): durationMs=${Date.now() - startedAt} outcome=${isError ? "remote_error" : "success"}`);
-      return { name: toolCall.name, content: normalizeToolResult(result), isError };
+      return { name: toolCall.name, content, isError };
     } catch (error) {
       const timedOut = error?.code === "MCP_TIMEOUT" || error?.code === "REQUEST_TIMEOUT"
         || /timeout/i.test(error?.name || "") || /timed out/i.test(error?.message || "");
