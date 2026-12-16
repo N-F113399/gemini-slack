@@ -56,6 +56,7 @@ export function createMcpRuntime({
   }
 
   async function close() {
+    if (startPromise) await startPromise.catch(() => {});
     started = false;
     await registry.close();
   }
