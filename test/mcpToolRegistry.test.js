@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createMcpToolRegistry } from "../src/services/mcp/mcpToolRegistry.js";
+
+function createServerConfig(overrides = {}) {
+  return {
+    id: "github",
+    enabled: true,
+    transport: "streamable-http",
+    url: "https://example.com/mcp",
+    headers: {},
+    allowedTools: ["get_issue"],
+    readOnly: true,
+    timeoutMs: 5000,
+    ...overrides,
+  };
+}
+
+test("registry exposes only allowlisted namespaced tools and validates arguments", async () => {
+  let calls = 0;
+  const client = {
+    async listTools() {
+      return { tools: [
+        {
+          name: "get_issue",
+          description: "Read an issue",
+          inputSchema: {
+            type: "object",
+            properties: { number: { type: "integer", minimum: 1 } },
+            required: ["number"],
+            additionalProperties: false,
+          },
+        },
+        {
+          name: "delete_issue",
+          description: "Delete an issue",
+          inputSchema: { type: "object" },
+        },
+      ] };
+    },
+    async callTool(name, args) {
+      calls += 1;
+      return { content: [{ type: "text", text: `Issue ${args.number}` }] };
+    },
+    async close() {},
+  };
+  const registry = createMcpToolRegistry();
+  registry.registerServer(createServerConfig(), client);
+  await registry.discover();
+
+  assert.deepEqual(registry.getDefinitions().map(tool => tool.name), ["github__get_issue"]);
+  const invalid = await registry.execute({ name: "github__get_issue", arguments: { number: 0 } });
+  assert.equal(invalid.isError, true);
+  assert.equal(calls, 0);
+
+  const result = await registry.execute({ name: "github__get_issue", arguments: { number: 7 } });
+  assert.equal(result.isError, false);
+  assert.match(result.content, /Issue 7/);
+  assert.equal(calls, 1);
+
+  const unknown = await registry.execute({ name: "github__delete_issue", arguments: {} });
+  assert.equal(unknown.isError, true);
+  assert.equal(calls, 1);
+  await registry.close();
+});
+
+test("registry fails closed when discovery returns invalid schemas", async () => {
+  const registry = createMcpToolRegistry();
+  registry.registerServer(createServerConfig(), {
+    async listTools() {
+      return { tools: [{
+        name: "get_issue",
+        description: "Read issue",
+        inputSchema: { type: "object", properties: { id: { type: "not-a-real-type" } } },
+      }] };
+    },
+    async close() {},
+  });
+  await registry.discover();
+  assert.deepEqual(registry.getDefinitions(), []);
+  await registry.close();
+});
+
+test("registry bounds oversized tool results", async () => {
+  const registry = createMcpToolRegistry();
+  registry.registerServer(createServerConfig(), {
+    async listTools() {
+      return { tools: [{
+        name: "get_issue",
+        description: "Read issue",
+        inputSchema: { type: "object" },
+      }] };
+    },
+    async callTool() {
+      return { content: [{ type: "text", text: "x".repeat(40000) }] };
+    },
+    async close() {},
+  });
+  await registry.discover();
+  const result = await registry.execute({ name: "github__get_issue", arguments: {} });
+  assert.ok(Buffer.byteLength(result.content) < 1024);
+  assert.match(result.content, /exceeded the configured size limit/);
+  await registry.close();
+});
