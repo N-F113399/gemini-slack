@@ -194,3 +194,96 @@ test("disabled GitHub MCP config does not require deployment secrets", () => {
   const [server] = parseMcpServerConfig(config, { env: {}, nodeEnv: "production" });
   assert.deepEqual(server.headers, {});
 });
+
+
+test("Context7 MCP config accepts the exact core tools without authentication", () => {
+  const config = {
+    servers: [{
+      id: "context7",
+      enabled: true,
+      transport: "streamable-http",
+      url: "https://mcp.context7.com/mcp",
+      headersEnv: [],
+      allowedTools: ["resolve-library-id", "query-docs"],
+      readOnly: true,
+      timeoutMs: 20000,
+    }],
+  };
+  const [server] = parseMcpServerConfig(config, { env: {}, nodeEnv: "production" });
+  assert.equal(server.id, "context7");
+  assert.deepEqual(server.allowedTools, ["resolve-library-id", "query-docs"]);
+  assert.deepEqual(server.headers, {});
+});
+
+test("Context7 MCP config supports optional Bearer authentication", () => {
+  const config = {
+    servers: [{
+      id: "context7",
+      enabled: true,
+      transport: "streamable-http",
+      url: "https://mcp.context7.com/mcp",
+      headersEnv: ["CONTEXT7_MCP_AUTHORIZATION"],
+      allowedTools: ["resolve-library-id", "query-docs"],
+      readOnly: true,
+      timeoutMs: 20000,
+    }],
+  };
+  const [server] = parseMcpServerConfig(config, {
+    env: { CONTEXT7_MCP_AUTHORIZATION: "Bearer context7-test-key" },
+    nodeEnv: "production",
+  });
+  assert.deepEqual(server.headers, { authorization: "Bearer context7-test-key" });
+});
+
+test("Context7 MCP config rejects alternate endpoints and expanded tool allowlists", () => {
+  const config = {
+    servers: [{
+      id: "context7",
+      enabled: true,
+      transport: "streamable-http",
+      url: "https://mcp.context7.com/mcp",
+      headersEnv: [],
+      allowedTools: ["resolve-library-id", "query-docs"],
+      readOnly: true,
+      timeoutMs: 20000,
+    }],
+  };
+  const alternate = structuredClone(config);
+  alternate.servers[0].url = "https://example.com/mcp";
+  assert.throws(() => parseMcpServerConfig(alternate, { env: {}, nodeEnv: "production" }), /official hosted endpoint/);
+
+  for (const allowedTools of [
+    ["resolve-library-id"],
+    ["resolve-library-id", "query-docs", "experimental-tool"],
+    ["resolve-library-id", "query-docs", "query-docs"],
+  ]) {
+    const expanded = structuredClone(config);
+    expanded.servers[0].allowedTools = allowedTools;
+    assert.throws(() => parseMcpServerConfig(expanded, { env: {}, nodeEnv: "production" }), /exact approved core tool allowlist/);
+  }
+});
+
+test("Context7 MCP config rejects non-read-only mode and unsupported headers", () => {
+  const config = {
+    servers: [{
+      id: "context7",
+      enabled: true,
+      transport: "streamable-http",
+      url: "https://mcp.context7.com/mcp",
+      headersEnv: [],
+      allowedTools: ["resolve-library-id", "query-docs"],
+      readOnly: true,
+      timeoutMs: 20000,
+    }],
+  };
+  const writable = structuredClone(config);
+  writable.servers[0].readOnly = false;
+  assert.throws(() => parseMcpServerConfig(writable, { env: {}, nodeEnv: "production" }), /readOnly/);
+
+  const extraHeader = structuredClone(config);
+  extraHeader.servers[0].headersEnv = ["CONTEXT7_MCP_X_API_KEY"];
+  assert.throws(() => parseMcpServerConfig(extraHeader, {
+    env: { CONTEXT7_MCP_X_API_KEY: "not-allowed" },
+    nodeEnv: "production",
+  }), /only supports optional Bearer authentication/);
+});
