@@ -1,5 +1,4 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 function withTimeout(promise, timeoutMs, label, onTimeout = null) {
   let timer;
@@ -49,7 +48,6 @@ export function createMcpClientAdapter({
           return withTimeout(
             client.callTool(
               { name, arguments: args },
-              undefined,
               { signal, timeout: server.timeoutMs },
             ),
             server.timeoutMs + 250,
