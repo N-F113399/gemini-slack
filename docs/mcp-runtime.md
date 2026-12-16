@@ -50,3 +50,10 @@ For each entry in `headersEnv`, set the named environment variable in the deploy
 No production MCP server or allowlist is enabled by default. Select a concrete use case and review its permissions before enabling a server. Write-capable tools remain out of scope; the `readOnly: true` setting is an administrative assertion and does not independently prove the remote tool's behavior.
 
 The existing SearchService remains separate and continues to handle web search.
+
+
+## GitHub remote MCP server
+
+The first reviewed server profile is documented in [GitHub MCP Server Setup](./github-mcp-server.md). It uses the GitHub-hosted read-only endpoint, a repository-scoped fine-grained PAT, and an exact four-tool allowlist. The application validates the GitHub endpoint and header/allowlist consistency before connecting. Keep the server disabled until deployment secrets and repository scope have been reviewed.
+
+The GitHub profile is intentionally stricter than the generic MCP configuration: it rejects alternate hosts, write-capable tool names, missing Bearer authentication, and any `X-MCP-Tools` value that differs from the application allowlist.
