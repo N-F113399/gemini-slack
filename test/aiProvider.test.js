@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   createAiGenerationResult,
   normalizeAiUsage,
+  normalizeAiToolDefinition,
+  normalizeAiToolCall,
   validateAiProvider,
 } from "../src/services/ai/aiProvider.js";
 
@@ -41,4 +43,34 @@ test("createAiGenerationResult validates and freezes normalized output", () => {
   assert.deepEqual(result.usage, { inputTokens: 3, outputTokens: 4, totalTokens: 7 });
   assert.equal(Object.isFrozen(result), true);
   assert.throws(() => createAiGenerationResult({ provider: "mock", content: {} }), /content/);
+});
+
+test("normalizeAiToolDefinition preserves MCP dispatch metadata", () => {
+  assert.deepEqual(normalizeAiToolDefinition({
+    name: "github__get_issue",
+    description: "Read an issue",
+    inputSchema: { type: "object", properties: { number: { type: "integer" } } },
+    source: "mcp",
+    serverId: "github",
+    originalName: "get_issue",
+    policy: { readOnly: true },
+  }), {
+    name: "github__get_issue",
+    description: "Read an issue",
+    inputSchema: { type: "object", properties: { number: { type: "integer" } } },
+    source: "mcp",
+    serverId: "github",
+    originalName: "get_issue",
+    policy: { readOnly: true },
+  });
+  assert.throws(() => normalizeAiToolDefinition({ name: "bad" }), /description/);
+});
+
+test("normalizeAiToolCall validates and normalizes arguments", () => {
+  assert.deepEqual(normalizeAiToolCall({ name: "lookup", arguments: { id: 3 } }), {
+    id: null,
+    name: "lookup",
+    arguments: { id: 3 },
+  });
+  assert.throws(() => normalizeAiToolCall({ name: "lookup", arguments: [] }), /arguments/);
 });
