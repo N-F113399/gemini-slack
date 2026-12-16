@@ -63,7 +63,12 @@ function toGeminiPart(part) {
     };
   }
   if (part.type === "tool-call" && typeof part.name === "string") {
-    return { functionCall: { name: part.name, args: part.arguments || {} } };
+    return {
+      functionCall: { name: part.name, args: part.arguments || {} },
+      ...(typeof part.providerMetadata?.thoughtSignature === "string"
+        ? { thoughtSignature: part.providerMetadata.thoughtSignature }
+        : {}),
+    };
   }
   if (part.type === "tool-result" && typeof part.name === "string") {
     return { functionResponse: { name: part.name, response: typeof part.content === "string" ? { content: part.content } : (part.content ?? {}) } };
