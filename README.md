@@ -9,7 +9,7 @@ In addition to normal mention-based questions, it handles conversation context, 
 ### Conversation
 - Ask the assistant questions from Slack mentions
 - AI provider registry with Gemini as the default implementation
-- Optional MCP client integration for allowlisted read-only tools (disabled by default)
+- Optional MCP client integration for allowlisted read-only tools (GitHub and Context7 profiles)
 - Thread-scoped conversation context
 - Recent messages + Conversation Summary
 - Gemini API retry / model fallback
@@ -188,7 +188,7 @@ docs/       Technical documentation covering Architecture, development, operatio
 - [`docs/architecture.md`](docs/architecture.md)
 - [`docs/operations.md`](docs/operations.md)
 - [`docs/mcp-runtime.md`](docs/mcp-runtime.md)
-- [`docs/github-mcp-server.md`](docs/github-mcp-server.md)
+- [`docs/github-mcp-server.md`](docs/github-mcp-server.md)\n- [`docs/context7-mcp-server.md`](docs/context7-mcp-server.md)
 
 ## Roadmap
 
