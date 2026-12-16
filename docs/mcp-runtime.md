@@ -4,7 +4,7 @@ MCP is disabled unless `MCP_SERVERS_CONFIG` is explicitly configured. The applic
 
 ## Dependencies and runtime
 
-The MCP client uses the official TypeScript SDK v1 line because the current deployment workflow targets Node.js 20. The SDK's Streamable HTTP transport is used; stdio and legacy SSE are not enabled. Ajv validates discovered JSON Schema input definitions.
+The MCP client uses the official TypeScript SDK v2 stable client package (`@modelcontextprotocol/client`), which supports Node.js 20 and the 2026-07-28 MCP specification. The SDK's Streamable HTTP transport is used; stdio and legacy SSE are not enabled. Ajv validates discovered JSON Schema input definitions.
 
 ## Configuration
 
