@@ -107,7 +107,14 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
     logger.error("Failed to build conversation context: " + err.message);
   }
 
-  const aiProvider = createConfiguredAiProvider();
+  let aiProvider;
+  try {
+    aiProvider = createConfiguredAiProvider();
+  } catch (err) {
+    logger.error(`AI provider configuration failed: ${err.message}`);
+    await reply("AIサービスの設定に問題があります。管理者に連絡してください。");
+    return;
+  }
   const searchDecision = decideSearch(userMessage);
   const inputParts = [];
   let searchSources = [];
@@ -195,6 +202,10 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
   try {
     const resolved = await resolveContents({ attachments, text: userMessage });
     const resolvedParts = adaptContentsToAiParts(resolved.contents);
+    if (resolvedParts.some(part => part.type === "binary") && !aiProvider.capabilities.multimodalInput) {
+      await reply("現在選択されているAIサービスは、この添付ファイル形式に対応していません。");
+      return;
+    }
     inputParts.push(...resolvedParts.flatMap(part => (
       wrapExternalAiPart(part, { source: "message content" })
     )));
