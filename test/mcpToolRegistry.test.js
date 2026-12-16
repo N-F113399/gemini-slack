@@ -126,3 +126,29 @@ test("registry disables a session after an ambiguous invocation timeout", async 
   assert.deepEqual(registry.getDefinitions(), []);
   await registry.close();
 });
+
+test("registry isolates discovery failure to the affected MCP server", async () => {
+  const registry = createMcpToolRegistry();
+  let failedSessionClosed = false;
+  registry.registerServer(createServerConfig(), {
+    async listTools() { throw new Error("discovery failed"); },
+    async close() { failedSessionClosed = true; },
+  });
+  registry.registerServer(createServerConfig({
+    id: "drive",
+    allowedTools: ["list_files"],
+  }), {
+    async listTools() {
+      return { tools: [{
+        name: "list_files",
+        description: "List files",
+        inputSchema: { type: "object" },
+      }] };
+    },
+    async close() {},
+  });
+  await registry.discover();
+  assert.equal(failedSessionClosed, true);
+  assert.deepEqual(registry.getDefinitions().map(tool => tool.name), ["drive__list_files"]);
+  await registry.close();
+});
