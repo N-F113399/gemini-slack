@@ -20,7 +20,7 @@ function validateServerUrl(rawUrl, { nodeEnv = process.env.NODE_ENV } = {}) {
   let url;
   try { url = new URL(rawUrl); } catch { throw new Error("MCP server URL must be a valid URL"); }
   if (url.username || url.password || url.hash || url.search) {
-    throw new Error("MCP server URL must not contain credentials or a fragment");
+    throw new Error("MCP server URL must not contain credentials, query parameters, or a fragment");
   }
   const localHost = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname);
   if (nodeEnv === "test") {
@@ -33,7 +33,7 @@ function validateServerUrl(rawUrl, { nodeEnv = process.env.NODE_ENV } = {}) {
   return url.toString();
 }
 
-function resolveHeaders(headersEnv, env, enabled) {
+function resolveHeaders(headersEnv, env, enabled, serverId) {
   if (!Array.isArray(headersEnv) || headersEnv.length > 10) {
     throw new Error("MCP headersEnv must be an array");
   }
@@ -46,8 +46,10 @@ function resolveHeaders(headersEnv, env, enabled) {
     }
     if (seen.has(envName)) throw new Error("Duplicate MCP header environment variable");
     seen.add(envName);
-    const suffix = envName.split("_").at(-1);
-    if (!suffix || !/^[A-Z][A-Z0-9-]*$/.test(suffix)) {
+    const prefix = `${serverId.toUpperCase().replaceAll("-", "_")}_MCP_`;
+    if (!envName.startsWith(prefix)) throw new Error("MCP header environment variable must use the server-specific prefix");
+    const suffix = envName.slice(prefix.length);
+    if (!suffix || !/^[A-Z][A-Z0-9_]*$/.test(suffix)) {
       throw new Error("MCP header environment variable must end with a header name");
     }
     const headerName = suffix.replaceAll("_", "-").toLowerCase();
@@ -117,7 +119,7 @@ export function parseMcpServerConfig(raw = process.env.MCP_SERVERS_CONFIG, {
       enabled: server.enabled,
       transport: server.transport,
       url: validateServerUrl(server.url, { nodeEnv }),
-      headers: resolveHeaders(server.headersEnv ?? [], env, server.enabled),
+      headers: resolveHeaders(server.headersEnv ?? [], env, server.enabled, server.id),
       allowedTools: Object.freeze([...toolNames]),
       readOnly: true,
       timeoutMs,
