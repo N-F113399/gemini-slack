@@ -14,11 +14,11 @@ Set `MCP_SERVERS_CONFIG` to a JSON object:
 {
   "servers": [
     {
-      "id": "github",
+      "id": "example",
       "enabled": false,
       "transport": "streamable-http",
       "url": "https://mcp.example.invalid/mcp",
-      "headersEnv": ["GITHUB_MCP_AUTHORIZATION"],
+      "headersEnv": ["EXAMPLE_MCP_AUTHORIZATION"],
       "allowedTools": ["get_issue", "list_issues"],
       "readOnly": true,
       "timeoutMs": 10000
@@ -29,7 +29,7 @@ Set `MCP_SERVERS_CONFIG` to a JSON object:
 
 The hostname above is illustrative and must be replaced with a trusted MCP endpoint. Keep `enabled` false until the endpoint, authentication method, and exact read-only tool allowlist have been reviewed.
 
-For each entry in `headersEnv`, set the named environment variable in the deployment environment. Names must use `<SERVER_ID>_MCP_<HEADER_NAME>`; the server ID is uppercased and hyphens become underscores, while underscores in the header suffix become hyphens. For example, `GITHUB_MCP_AUTHORIZATION` supplies `Authorization`, and `GITHUB_MCP_X_API_KEY` supplies `X-API-KEY`. Secret values are never included in model-visible metadata or application logs.
+For each entry in `headersEnv`, set the named environment variable in the deployment environment. Names must use `<SERVER_ID>_MCP_<HEADER_NAME>`; the server ID is uppercased and hyphens become underscores, while underscores in the header suffix become hyphens. For example, `EXAMPLE_MCP_AUTHORIZATION` supplies `Authorization`, and `GITHUB_MCP_X_API_KEY` supplies `X-API-KEY`. Secret values are never included in model-visible metadata or application logs.
 
 ## Validation and limits
 
