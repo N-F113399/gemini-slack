@@ -32,8 +32,8 @@ export function toGeminiSchema(schema, depth = 0) {
       converted.ref = value.replace("#/$defs/", "#/defs/").replace("#/definitions/", "#/defs/");
     } else if (key === "type" && Array.isArray(value)) {
       const nonNullTypes = value.filter(type => type !== "null");
-      if (nonNullTypes.length === 0) throw new TypeError("Gemini tool schemas require a non-null type");
-      if (nonNullTypes.length === 1) converted.type = nonNullTypes[0];
+      if (nonNullTypes.length === 0) converted.nullable = true;
+      else if (nonNullTypes.length === 1) converted.type = nonNullTypes[0];
       else converted.anyOf = nonNullTypes.map(type => ({ type }));
       if (nonNullTypes.length !== value.length) converted.nullable = true;
     } else if (key === "enum" && Array.isArray(value)) {
