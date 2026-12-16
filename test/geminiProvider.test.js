@@ -4,6 +4,7 @@ import {
   createGeminiProvider,
   toGeminiPart,
   toGeminiRequest,
+  toGeminiSchema,
 } from "../src/services/ai/providers/geminiProvider.js";
 
 test("toGeminiRequest translates neutral messages and multimodal parts", () => {
@@ -140,4 +141,35 @@ test("Gemini provider normalizes finish reasons and provider errors", async () =
       && error.provider === "gemini"
       && error.providerCode === "GEMINI_API_ERROR"
   ));
+});
+
+test("toGeminiSchema projects JSON Schema onto Gemini-supported fields", () => {
+  const converted = toGeminiSchema({
+    type: "object",
+    required: ["name"],
+    additionalProperties: false,
+    properties: {
+      name: { type: "string", description: "A name", minLength: 2 },
+      nullableValue: { type: ["string", "null"] },
+      slug: { $ref: "#/$defs/slug" },
+    },
+    $defs: { slug: { type: "string", pattern: "^[a-z]+$" } },
+  });
+  assert.deepEqual(converted, {
+    type: "object",
+    required: ["name"],
+    properties: {
+      name: { type: "string", description: "A name" },
+      nullableValue: { type: "string", nullable: true },
+      slug: { ref: "#/defs/slug" },
+    },
+    defs: { slug: { type: "string" } },
+  });
+});
+
+test("toGeminiSchema rejects external references", () => {
+  assert.throws(() => toGeminiSchema({
+    type: "object",
+    properties: { value: { $ref: "https://example.com/schema.json" } },
+  }), /local/);
 });
