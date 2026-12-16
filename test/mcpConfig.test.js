@@ -73,3 +73,17 @@ test("MCP config rejects missing secrets and duplicate server identifiers", () =
     nodeEnv: "test",
   }), /unique/);
 });
+
+test("disabled MCP servers do not require their referenced secrets", () => {
+  const config = structuredClone(valid);
+  config.servers[0].enabled = false;
+  const [server] = parseMcpServerConfig(config, { env: {}, nodeEnv: "production" });
+  assert.deepEqual(server.headers, {});
+});
+
+test("MCP header values reject control characters", () => {
+  assert.throws(() => parseMcpServerConfig(valid, {
+    env: { GITHUB_MCP_AUTHORIZATION: "Bearer bad\\r\\nInjected: yes" },
+    nodeEnv: "test",
+  }), /secret is missing or invalid/);
+});
