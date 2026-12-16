@@ -12,7 +12,7 @@ test("normalizeSlackEvent maps actor, conversation, message, and attachments", (
     channel: "C123",
     thread_ts: "100.1",
     ts: "100.2",
-    text: "summarize this",
+    text: "<@UBOT> summarize this",
     files: [{
       id: "F123",
       name: "report.pdf",
@@ -26,7 +26,7 @@ test("normalizeSlackEvent maps actor, conversation, message, and attachments", (
     conversation: { id: "C123", threadId: "100.1" },
     message: {
       id: "100.2",
-      text: "<@UBOT> summarize this",
+      text: "summarize this",
       attachments: [{
         id: "F123",
         name: "report.pdf",
