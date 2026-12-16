@@ -83,7 +83,7 @@ test("disabled MCP servers do not require their referenced secrets", () => {
 
 test("MCP header values reject control characters", () => {
   assert.throws(() => parseMcpServerConfig(valid, {
-    env: { GITHUB_MCP_AUTHORIZATION: "Bearer bad\\r\\nInjected: yes" },
+    env: { GITHUB_MCP_AUTHORIZATION: "Bearer bad\r\nInjected: yes" },
     nodeEnv: "test",
   }), /secret is missing or invalid/);
 });
