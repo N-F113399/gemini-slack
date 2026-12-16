@@ -1,4 +1,5 @@
 import { validateGitHubMcpServerConfig } from "./githubMcpPolicy.js";
+import { validateContext7McpServerConfig } from "./context7McpPolicy.js";
 
 const SERVER_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 const TOOL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
@@ -133,6 +134,7 @@ export function parseMcpServerConfig(raw = process.env.MCP_SERVERS_CONFIG, {
         timeoutMs,
       });
       validateGitHubMcpServerConfig(normalizedServer);
+      validateContext7McpServerConfig(normalizedServer);
       servers.push(normalizedServer);
     } catch (error) {
       if (!isolateServerErrors) throw error;
