@@ -114,3 +114,30 @@ test("Gemini provider normalizes returned function calls", async () => {
   }]);
   assert.equal(result.finishReason, "tool_calls");
 });
+
+test("Gemini provider normalizes finish reasons and provider errors", async () => {
+  const provider = createGeminiProvider({
+    generateImpl: async () => ({
+      text: "partial answer",
+      model: "gemini-test",
+      finishReason: "MAX_TOKENS",
+      toolCalls: [],
+      usage: {},
+    }),
+  });
+  const result = await provider.generate({ messages: [] });
+  assert.equal(result.finishReason, "length");
+
+  const failingProvider = createGeminiProvider({
+    generateImpl: async () => {
+      const error = new Error("quota exceeded");
+      error.code = "GEMINI_API_ERROR";
+      throw error;
+    },
+  });
+  await assert.rejects(failingProvider.generate({ messages: [] }), error => (
+    error.code === "AI_PROVIDER_ERROR"
+      && error.provider === "gemini"
+      && error.providerCode === "GEMINI_API_ERROR"
+  ));
+});
