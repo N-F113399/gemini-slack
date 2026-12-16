@@ -62,10 +62,15 @@ export function normalizeAiToolCall(toolCall = {}) {
   if (!args || typeof args !== "object" || Array.isArray(args)) {
     throw new TypeError("AI tool call arguments must be an object");
   }
+  const providerMetadata = toolCall.providerMetadata && typeof toolCall.providerMetadata === "object"
+    && !Array.isArray(toolCall.providerMetadata)
+    ? Object.freeze({ ...toolCall.providerMetadata })
+    : null;
   return Object.freeze({
     id: typeof toolCall.id === "string" ? toolCall.id : null,
     name: toolCall.name.trim(),
     arguments: Object.freeze({ ...args }),
+    ...(providerMetadata ? { providerMetadata } : {}),
   });
 }
 

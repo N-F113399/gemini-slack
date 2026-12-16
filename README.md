@@ -9,6 +9,7 @@ In addition to normal mention-based questions, it handles conversation context, 
 ### Conversation
 - Ask the assistant questions from Slack mentions
 - AI provider registry with Gemini as the default implementation
+- Optional MCP client integration for allowlisted read-only tools (disabled by default)
 - Thread-scoped conversation context
 - Recent messages + Conversation Summary
 - Gemini API retry / model fallback
@@ -89,6 +90,8 @@ Application Orchestration
   ├─ Search Decision / Provider Router
   ├─ AI Provider Registry
   │    └─ Gemini Adapter (default)
+  ├─ MCP Client Runtime (optional)
+  │    └─ Streamable HTTP / allowlisted tools
   ├─ Usage / Rate Limit
   └─ Monitoring / Alert
   ↓
@@ -143,6 +146,9 @@ USAGE_MONITOR_INTERVAL_MS=300000
 USAGE_RETENTION_DAYS=90
 USAGE_RETENTION_INTERVAL_MS=86400000
 
+# Optional MCP client configuration (disabled when unset)
+# MCP_SERVERS_CONFIG={"servers":[]}
+
 # URL HTML text extraction limits (characters)
 MAX_URL_HTML_TEXT_LENGTH=30000
 MAX_TOTAL_URL_HTML_TEXT_LENGTH=50000
@@ -181,6 +187,7 @@ docs/       Technical documentation covering Architecture, development, operatio
 - [`design/usage-quota.yaml`](design/usage-quota.yaml)
 - [`docs/architecture.md`](docs/architecture.md)
 - [`docs/operations.md`](docs/operations.md)
+- [`docs/mcp-runtime.md`](docs/mcp-runtime.md)
 
 ## Roadmap
 

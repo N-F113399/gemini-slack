@@ -14,6 +14,7 @@ import { usageTracker } from "./src/services/usage/usageTracker.js";
 import { usageMonitorScheduler } from "./src/services/monitoring/usageMonitorScheduler.js";
 import { usageRetentionScheduler } from "./src/services/usage/usageRetentionScheduler.js";
 import { verifySlackSignature } from "./src/middleware/slackSignature.js";
+import { getMcpRuntime } from "./src/services/mcp/mcpRuntime.js";
 
 dotenv.config();
 checkEnvVars();
@@ -41,8 +42,28 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 10000;
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   usageMonitorScheduler.start();
   usageRetentionScheduler.start();
   logger.info(`🚀 Server running on port ${PORT}`);
+  getMcpRuntime().start().catch(() => {
+    logger.warn("MCP initialization failed; continuing without MCP tools");
+  });
 });
+
+
+async function shutdown(signal) {
+  logger.info(`Received ${signal}; shutting down`);
+  server.close(async () => {
+    try {
+      await getMcpRuntime().close();
+    } catch {
+      logger.warn("MCP shutdown completed with errors");
+    }
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+
+process.once("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => shutdown("SIGINT"));

@@ -6,7 +6,9 @@
     "dotenv": "^17.2.3",
     "express": "^4.18.2",
     "node-fetch": "^3.3.2",
-    "winston": "^3.18.3"
+    "winston": "^3.18.3",
+    "ajv": "8.20.0",
+    "@modelcontextprotocol/client": "2.5.0"
   },
   "scripts": {
     "start": "node index.js",
@@ -14,5 +16,8 @@
     "check": "node scripts/check.js",
     "evaluate:search": "node scripts/evaluateSearchQueryQuality.js",
     "evaluate:search:plan": "node scripts/evaluateSearchQueryQuality.js --plan-only"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
