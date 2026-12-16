@@ -40,7 +40,8 @@ For each entry in `headersEnv`, set the named environment variable in the deploy
 - Per-server request timeout is 1–30 seconds. Connection startup uses at most three attempts with bounded backoff.
 - Discovered tool schemas are capped at 32 KiB; tool arguments at 16 KiB; serialized results at 32 KiB. The Gemini adapter projects JSON Schema onto Gemini's supported function-schema subset; the full original schema remains authoritative for server-side Ajv argument validation.
 - Tool calls are limited to five per user request and four provider rounds; the overall orchestration deadline is 45 seconds.
-- Tool descriptions and returned text are marked as untrusted external content. Image and unsupported content blocks are omitted.
+- Only allowlisted tools explicitly annotated with `readOnlyHint: true` and without `destructiveHint: true` are exposed. This annotation is still a server-provided hint, so the deployment allowlist and server trust review remain authoritative.
+- Tool descriptions, schema metadata, and returned text are marked as untrusted external content. Image and unsupported content blocks are omitted.
 - A timed-out invocation closes that MCP session and marks the server unavailable. The application does not retry an invocation because the remote server may already have completed it.
 - MCP initialization runs after the HTTP server starts. A failed or unavailable MCP server does not block ordinary chat or other configured servers.
 
