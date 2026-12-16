@@ -35,7 +35,7 @@ For each entry in `headersEnv`, set the named environment variable in the deploy
 
 - Up to 10 server definitions and 50 exact allowlisted tool names per server.
 - Server IDs use lowercase letters, digits, and hyphens; tool names use exact names (no wildcard matching).
-- Production endpoints must use HTTPS. HTTP is accepted only for localhost in test mode.
+- Production endpoints must use HTTPS. HTTP is accepted only for localhost in test mode. HTTP redirects are rejected to prevent credentials or MCP traffic from being forwarded to another origin.
 - URLs containing credentials or fragments, unknown config fields, duplicate IDs/tools, unsupported transports, and non-read-only declarations are rejected.
 - Per-server request timeout is 1–30 seconds. Connection startup uses at most three attempts with bounded backoff.
 - Discovered tool schemas are capped at 32 KiB; tool arguments at 16 KiB; serialized results at 32 KiB. The Gemini adapter projects JSON Schema onto Gemini's supported function-schema subset; the full original schema remains authoritative for server-side Ajv argument validation.
