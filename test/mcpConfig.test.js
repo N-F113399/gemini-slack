@@ -87,3 +87,13 @@ test("MCP header values reject control characters", () => {
     nodeEnv: "test",
   }), /secret is missing or invalid/);
 });
+
+test("MCP header environment names support multi-part header names", () => {
+  const config = structuredClone(valid);
+  config.servers[0].headersEnv = ["GITHUB_MCP_X_API_KEY"];
+  const [server] = parseMcpServerConfig(config, {
+    env: { GITHUB_MCP_X_API_KEY: "test-api-key" },
+    nodeEnv: "test",
+  });
+  assert.deepEqual(server.headers, { "x-api-key": "test-api-key" });
+});
