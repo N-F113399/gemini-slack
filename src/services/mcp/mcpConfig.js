@@ -105,7 +105,8 @@ export function parseMcpServerConfig(raw = process.env.MCP_SERVERS_CONFIG, {
     }
     const toolNames = new Set();
     for (const name of server.allowedTools) {
-      if (typeof name !== "string" || !TOOL_NAME_PATTERN.test(name) || toolNames.has(name)) {
+      if (typeof name !== "string" || !TOOL_NAME_PATTERN.test(name) || toolNames.has(name)
+        || `${server.id}__${name}`.length > 64) {
         throw new Error("MCP allowedTools contains an invalid or duplicate tool name");
       }
       toolNames.add(name);
