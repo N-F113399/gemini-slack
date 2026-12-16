@@ -4,12 +4,22 @@ import fetch from "node-fetch";
  * Low-level Gemini API client.
  * This module only knows how to communicate with the Gemini API.
  */
-export async function generateContent({ modelName, contents, systemPrompt, timeoutMs, tools = [], generationOptions = {}, signal = null }) {
+export async function generateContent({
+  modelName,
+  contents,
+  systemPrompt,
+  timeoutMs,
+  tools = [],
+  generationOptions = {},
+  signal = null,
+}) {
   const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
-  const body = { contents };\n  if (tools.length > 0) body.tools = [{ functionDeclarations: tools }];\n  if (Object.keys(generationOptions).length > 0) body.generationConfig = generationOptions;
+  const body = { contents };
+  if (tools.length > 0) body.tools = [{ functionDeclarations: tools }];
+  if (Object.keys(generationOptions).length > 0) body.generationConfig = generationOptions;
   if (systemPrompt?.trim()) {
     body.systemInstruction = {
       parts: [{ text: systemPrompt }],
