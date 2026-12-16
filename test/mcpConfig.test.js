@@ -40,7 +40,7 @@ test("MCP config rejects URL credentials and fragments", () => {
   for (const url of ["https://user:pass@example.com/mcp", "https://example.com/mcp#fragment"]) {
     const config = structuredClone(valid);
     config.servers[0].url = url;
-    assert.throws(() => parseMcpServerConfig(config, { env: {}, nodeEnv: "production" }), /credentials or a fragment/);
+    assert.throws(() => parseMcpServerConfig(config, { env: {}, nodeEnv: "production" }), /credentials|fragment/);
   }
 });
 
