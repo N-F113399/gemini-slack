@@ -198,3 +198,81 @@ test("registry forwards structured MCP results as untrusted text", async () => {
   assert.match(result.content, /BEGIN UNTRUSTED EXTERNAL CONTENT/);
   await registry.close();
 });
+
+
+test("registry exposes both Context7 hyphenated core tools and validates their arguments", async () => {
+  const calls = [];
+  const registry = createMcpToolRegistry();
+  registry.registerServer(createServerConfig({
+    id: "context7",
+    url: "https://mcp.context7.com/mcp",
+    allowedTools: ["resolve-library-id", "query-docs"],
+    timeoutMs: 20000,
+  }), {
+    async listTools() {
+      return { tools: [
+        {
+          name: "resolve-library-id",
+          annotations: { readOnlyHint: true, destructiveHint: false },
+          description: "Resolve a library name to a Context7 library ID",
+          inputSchema: {
+            type: "object",
+            properties: { libraryName: { type: "string", minLength: 1 } },
+            required: ["libraryName"],
+            additionalProperties: false,
+          },
+        },
+        {
+          name: "query-docs",
+          annotations: { readOnlyHint: true, destructiveHint: false },
+          description: "Retrieve documentation for a library",
+          inputSchema: {
+            type: "object",
+            properties: {
+              libraryId: { type: "string", minLength: 1 },
+              query: { type: "string", minLength: 1 },
+            },
+            required: ["libraryId", "query"],
+            additionalProperties: false,
+          },
+        },
+        {
+          name: "experimental-tool",
+          annotations: { readOnlyHint: true },
+          description: "Not in the configured allowlist",
+          inputSchema: { type: "object" },
+        },
+      ] };
+    },
+    async callTool(name, args) {
+      calls.push({ name, args });
+      return { content: [{ type: "text", text: "Documentation result" }] };
+    },
+    async close() {},
+  });
+  await registry.discover();
+
+  assert.deepEqual(
+    registry.getDefinitions().map(tool => tool.name),
+    ["context7__resolve-library-id", "context7__query-docs"],
+  );
+  const invalid = await registry.execute({
+    name: "context7__query-docs",
+    arguments: { libraryId: "/vercel/next.js" },
+  });
+  assert.equal(invalid.isError, true);
+  assert.equal(calls.length, 0);
+
+  const resolved = await registry.execute({
+    name: "context7__resolve-library-id",
+    arguments: { libraryName: "Next.js" },
+  });
+  assert.equal(resolved.isError, false);
+  const queried = await registry.execute({
+    name: "context7__query-docs",
+    arguments: { libraryId: "/vercel/next.js", query: "App Router routing conventions" },
+  });
+  assert.equal(queried.isError, false);
+  assert.deepEqual(calls.map(call => call.name), ["resolve-library-id", "query-docs"]);
+  await registry.close();
+});
