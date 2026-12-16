@@ -21,7 +21,7 @@ test("handleIncomingMessage reports missing actor and empty message without ente
   assert.deepEqual(sent, [{
     conversationId: "C123",
     threadId: "100.1",
-    text: "メンションの形式が不正です。もう一度メッセージを送ってください。",
+    text: "メッセージ情報が不足しています。もう一度メッセージを送ってください。",
   }]);
 });
 
