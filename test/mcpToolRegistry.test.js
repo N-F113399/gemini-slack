@@ -23,6 +23,7 @@ test("registry exposes only allowlisted namespaced tools and validates arguments
       return { tools: [
         {
           name: "get_issue",
+          annotations: { readOnlyHint: true },
           description: "Read an issue",
           inputSchema: {
             type: "object",
@@ -72,6 +73,7 @@ test("registry fails closed when discovery returns invalid schemas", async () =>
     async listTools() {
       return { tools: [{
         name: "get_issue",
+        annotations: { readOnlyHint: true },
         description: "Read issue",
         inputSchema: { type: "object", properties: { id: { type: "not-a-real-type" } } },
       }] };
@@ -89,6 +91,7 @@ test("registry bounds oversized tool results", async () => {
     async listTools() {
       return { tools: [{
         name: "get_issue",
+        annotations: { readOnlyHint: true },
         description: "Read issue",
         inputSchema: { type: "object" },
       }] };
@@ -111,6 +114,7 @@ test("registry disables a session after an ambiguous invocation timeout", async 
     async listTools() {
       return { tools: [{
         name: "get_issue",
+        annotations: { readOnlyHint: true },
         description: "Read issue",
         inputSchema: { type: "object" },
       }] };
@@ -141,6 +145,7 @@ test("registry isolates discovery failure to the affected MCP server", async () 
     async listTools() {
       return { tools: [{
         name: "list_files",
+        annotations: { readOnlyHint: true },
         description: "List files",
         inputSchema: { type: "object" },
       }] };
