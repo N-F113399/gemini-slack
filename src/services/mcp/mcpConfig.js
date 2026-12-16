@@ -58,7 +58,7 @@ function resolveHeaders(headersEnv, env, enabled) {
     headerNames.add(headerName);
     if (!enabled) continue;
     const value = env[envName];
-    if (typeof value !== "string" || !value.trim() || value.length > 8192 || /[\\r\\n\\x00-\\x1f]/.test(value)) {
+    if (typeof value !== "string" || !value.trim() || value.length > 8192 || /[\r\n\x00-\x1f]/.test(value)) {
       throw new Error("A configured MCP header secret is missing or invalid");
     }
     headers[headerName] = value;
