@@ -20,7 +20,10 @@ export function createMcpClientAdapter({
 } = {}) {
   return {
     async connect(server) {
-      const client = new ClientImpl({ name: "gemini-slack", version: "1.0.0" });
+      const client = new ClientImpl(
+        { name: "gemini-slack", version: "1.0.0" },
+        { versionNegotiation: { mode: "auto" } },
+      );
       const transport = new TransportImpl(new URL(server.url), {
         requestInit: { headers: server.headers, redirect: "error" },
       });
