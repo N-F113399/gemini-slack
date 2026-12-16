@@ -68,14 +68,14 @@ export function getGeminiResponseText(data) {
     .join("");
 }
 
-export async function generate({ contents, systemPrompt, usageTracker = defaultUsageTracker }) {
+export async function generate({ contents, systemPrompt, model = null, usageTracker = defaultUsageTracker }) {
   const timeoutMsEnv = Number(process.env.GEMINI_TIMEOUT_MS);
   const timeoutMs = Number.isFinite(timeoutMsEnv) && timeoutMsEnv > 0 ? timeoutMsEnv : DEFAULT_TIMEOUT_MS;
   if (!Number.isFinite(timeoutMsEnv) || timeoutMsEnv <= 0) logger.info(`timeoutMs is invalid; defaulting to ${timeoutMs}`);
 
   const retryLimitEnv = Number(process.env.GEMINI_RETRY_LIMIT);
   const retryLimit = Number.isFinite(retryLimitEnv) && retryLimitEnv > 0 ? retryLimitEnv : DEFAULT_RETRY_LIMIT;
-  const modelName = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+  const modelName = model || process.env.GEMINI_MODEL || DEFAULT_MODEL;
   const modelCandidates = [modelName, ...getRetryModelNames().slice(0, retryLimit)];
 
   let responseModel = modelName;
