@@ -68,7 +68,20 @@ export function getGeminiResponseText(data) {
     .join("");
 }
 
-export async function generate({ contents, systemPrompt, model = null, usageTracker = defaultUsageTracker }) {
+export function getGeminiResponseToolCalls(data) {
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  return parts
+    .filter(part => part?.functionCall && typeof part.functionCall.name === "string")
+    .map(part => ({
+      id: null,
+      name: part.functionCall.name,
+      arguments: part.functionCall.args && typeof part.functionCall.args === "object"
+        ? part.functionCall.args
+        : {},
+    }));
+}
+
+export async function generate({ contents, systemPrompt, model = null, tools = [], generationOptions = {}, signal = null, usageTracker = defaultUsageTracker }) {
   const timeoutMsEnv = Number(process.env.GEMINI_TIMEOUT_MS);
   const timeoutMs = Number.isFinite(timeoutMsEnv) && timeoutMsEnv > 0 ? timeoutMsEnv : DEFAULT_TIMEOUT_MS;
   if (!Number.isFinite(timeoutMsEnv) || timeoutMsEnv <= 0) logger.info(`timeoutMs is invalid; defaulting to ${timeoutMs}`);
@@ -98,7 +111,7 @@ export async function generate({ contents, systemPrompt, model = null, usageTrac
     let data;
     const startedAt = Date.now();
     try {
-      const generated = await generateContent({ contents, systemPrompt, modelName: currentModel, timeoutMs });
+      const generated = await generateContent({ contents, systemPrompt, modelName: currentModel, timeoutMs, tools, generationOptions, signal });
       res = generated.res;
       data = generated.data;
       if (generated.usageMetadata) usageMetadata = generated.usageMetadata;
@@ -120,7 +133,7 @@ export async function generate({ contents, systemPrompt, model = null, usageTrac
 
     if (res.ok) {
       const candidateText = getGeminiResponseText(data);
-      replyText = candidateText ? candidateText.replace(/\n\n---\n使用モデル:.*$/s, "").trim() : "（応答がありませんでした）";
+      replyText = candidateText ? candidateText.replace(/\n\n---\n使用モデル:.*$/s, "").trim() : "";
       responseModel = data?.modelVersion || currentModel;
       usageMetadata = data?.usageMetadata || usageMetadata;
       const inputTokens = usageMetadata?.promptTokenCount ?? usageMetadata?.inputTokenCount ?? 0;
@@ -153,7 +166,8 @@ export async function generate({ contents, systemPrompt, model = null, usageTrac
   }
 
   return {
-    text: replyText || "（応答がありませんでした）",
+    text: replyText || "",
+    toolCalls: getGeminiResponseToolCalls(data),
     model: responseModel,
     usage: usageMetadata,
   };
