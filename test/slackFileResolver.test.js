@@ -37,3 +37,25 @@ test("validateSlackFile rejects a file over the configured size limit", () => {
     else process.env.MAX_SLACK_FILE_SIZE = previous;
   }
 });
+
+
+test("validateSlackFile accepts the normalized attachment shape used by channel adapters", () => {
+  assert.doesNotThrow(() => validateSlackFile({
+    id: "F456",
+    downloadUrl: "https://files.slack.com/files-pri/F456/report.pdf",
+    mimeType: "application/pdf",
+    size: 2048,
+    name: "report.pdf",
+  }));
+});
+
+test("validateSlackFile rejects a normalized attachment without a download URL", () => {
+  assert.throws(
+    () => validateSlackFile({
+      id: "F456",
+      mimeType: "application/pdf",
+      size: 2048,
+    }),
+    (error) => error instanceof ContentError && error.code === CONTENT_ERROR_CODES.INVALID_CONTENT,
+  );
+});
