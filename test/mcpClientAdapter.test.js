@@ -4,9 +4,10 @@ import { createMcpClientAdapter } from "../src/services/mcp/mcpClientAdapter.js"
 
 test("MCP adapter connects with Streamable HTTP and forwards bounded tool requests", async () => {
   let connectedTransport;
+  let clientOptions;
   let callArguments;
   class FakeClient {
-    constructor(info) { this.info = info; }
+    constructor(info, options) { this.info = info; clientOptions = options; }
     async connect(transport) { connectedTransport = transport; }
     async listTools() { return { tools: [] }; }
     async callTool(...args) { callArguments = args; return { content: [] }; }
@@ -23,6 +24,7 @@ test("MCP adapter connects with Streamable HTTP and forwards bounded tool reques
   };
   const client = await adapter.connect(server);
   assert.equal(connectedTransport.url.href, server.url);
+  assert.deepEqual(clientOptions.versionNegotiation, { mode: "auto" });
   assert.deepEqual(connectedTransport.options.requestInit.headers, server.headers);
   await client.callTool("get_issue", { number: 5 }, null);
   assert.deepEqual(callArguments[0], { name: "get_issue", arguments: { number: 5 } });
