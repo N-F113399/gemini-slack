@@ -19,10 +19,10 @@ function validateServerUrl(rawUrl, { nodeEnv = process.env.NODE_ENV } = {}) {
   }
   let url;
   try { url = new URL(rawUrl); } catch { throw new Error("MCP server URL must be a valid URL"); }
-  if (url.username || url.password || url.hash) {
+  if (url.username || url.password || url.hash || url.search) {
     throw new Error("MCP server URL must not contain credentials or a fragment");
   }
-  const localHost = ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
+  const localHost = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname);
   if (nodeEnv === "test") {
     if (url.protocol !== "https:" && !(url.protocol === "http:" && localHost)) {
       throw new Error("MCP test URLs must use HTTPS or localhost HTTP");
@@ -33,22 +33,19 @@ function validateServerUrl(rawUrl, { nodeEnv = process.env.NODE_ENV } = {}) {
   return url.toString();
 }
 
-function resolveHeaders(headersEnv, env) {
+function resolveHeaders(headersEnv, env, enabled) {
   if (!Array.isArray(headersEnv) || headersEnv.length > 10) {
     throw new Error("MCP headersEnv must be an array");
   }
   const headers = {};
   const seen = new Set();
+  const headerNames = new Set();
   for (const envName of headersEnv) {
     if (typeof envName !== "string" || !ENV_NAME_PATTERN.test(envName)) {
       throw new Error("MCP header environment variable name is invalid");
     }
     if (seen.has(envName)) throw new Error("Duplicate MCP header environment variable");
     seen.add(envName);
-    const value = env[envName];
-    if (typeof value !== "string" || !value.trim() || value.length > 8192) {
-      throw new Error("A configured MCP header secret is missing or invalid");
-    }
     const suffix = envName.split("_").at(-1);
     if (!suffix || !/^[A-Z][A-Z0-9-]*$/.test(suffix)) {
       throw new Error("MCP header environment variable must end with a header name");
@@ -56,6 +53,13 @@ function resolveHeaders(headersEnv, env) {
     const headerName = suffix.replaceAll("_", "-").toLowerCase();
     if (!/^[a-z0-9-]+$/.test(headerName) || ["host", "content-length", "connection"].includes(headerName)) {
       throw new Error("MCP header name is not permitted");
+    }
+    if (headerNames.has(headerName)) throw new Error("Duplicate MCP header name");
+    headerNames.add(headerName);
+    if (!enabled) continue;
+    const value = env[envName];
+    if (typeof value !== "string" || !value.trim() || value.length > 8192 || /[\\r\\n\\x00-\\x1f]/.test(value)) {
+      throw new Error("A configured MCP header secret is missing or invalid");
     }
     headers[headerName] = value;
   }
@@ -113,7 +117,7 @@ export function parseMcpServerConfig(raw = process.env.MCP_SERVERS_CONFIG, {
       enabled: server.enabled,
       transport: server.transport,
       url: validateServerUrl(server.url, { nodeEnv }),
-      headers: resolveHeaders(server.headersEnv ?? [], env),
+      headers: resolveHeaders(server.headersEnv ?? [], env, server.enabled),
       allowedTools: Object.freeze([...toolNames]),
       readOnly: true,
       timeoutMs,
