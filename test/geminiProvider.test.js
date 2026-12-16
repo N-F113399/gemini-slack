@@ -58,7 +58,7 @@ test("Gemini provider returns provider-neutral content and usage", async () => {
   assert.equal(result.content, "generated answer");
   assert.deepEqual(result.usage, { inputTokens: 11, outputTokens: 7, totalTokens: 18 });
   assert.deepEqual(result.toolCalls, []);
-  assert.equal(provider.capabilities.toolCalling, false);
+  assert.equal(provider.capabilities.toolCalling, true);
 });
 
 test("Gemini provider rejects unsupported message content parts", async () => {
