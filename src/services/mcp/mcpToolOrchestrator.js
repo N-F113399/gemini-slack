@@ -80,6 +80,7 @@ export async function generateWithMcpTools({
           id: call.id,
           name: call.name,
           arguments: call.arguments,
+          ...(call.providerMetadata ? { providerMetadata: call.providerMetadata } : {}),
         })),
         ],
       });
