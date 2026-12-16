@@ -1,13 +1,14 @@
 # gemini-slack
 
-A Slack bot that uses Gemini.
+A Slack bot with a provider-neutral AI integration. Gemini is the default provider.
 
 In addition to normal mention-based questions, it handles conversation context, Conversation Summary, Message Shortcuts, images/PDFs/text/CSV/URLs, web search, usage tracking, rate limiting, and monitoring.
 
 ## Features
 
 ### Conversation
-- Ask Gemini questions from Slack mentions
+- Ask the assistant questions from Slack mentions
+- AI provider registry with Gemini as the default implementation
 - Thread-scoped conversation context
 - Recent messages + Conversation Summary
 - Gemini API retry / model fallback
@@ -86,10 +87,12 @@ Application Orchestration
   ├─ Conversation Context
   ├─ Content Resolver / Processor
   ├─ Search Decision / Provider Router
+  ├─ AI Provider Registry
+  │    └─ Gemini Adapter (default)
   ├─ Usage / Rate Limit
   └─ Monitoring / Alert
   ↓
-Gemini Service
+AI Provider Contract
   ↓
 Slack Reply
 ```
@@ -115,6 +118,7 @@ URL retrieval results and web search results are treated as external content sep
 ## Environment
 
 ```env
+AI_PROVIDER=gemini
 GEMINI_API_KEY=...
 GEMINI_MODEL=...
 SLACK_BOT_TOKEN=...
