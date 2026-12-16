@@ -1,6 +1,51 @@
 import { generate as generateGemini } from "../../gemini/geminiService.js";
 import { createAiGenerationResult } from "../aiProvider.js";
 
+
+const GEMINI_SCHEMA_FIELDS = new Set([
+  "type", "nullable", "required", "format", "description", "properties", "items", "enum", "anyOf",
+  "$ref", "$defs",
+]);
+
+export function toGeminiSchema(schema, depth = 0) {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema) || depth > 32) {
+    throw new TypeError("Gemini tool schema must be a JSON Schema object with a maximum depth of 32");
+  }
+  const converted = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (!GEMINI_SCHEMA_FIELDS.has(key)) continue;
+    if (key === "properties" || key === "$defs") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      const targetKey = key === "$defs" ? "defs" : "properties";
+      converted[targetKey] = Object.fromEntries(
+        Object.entries(value).map(([name, child]) => [name, toGeminiSchema(child, depth + 1)]),
+      );
+    } else if (key === "items") {
+      converted.items = toGeminiSchema(value, depth + 1);
+    } else if (key === "anyOf") {
+      if (!Array.isArray(value)) throw new TypeError("Gemini anyOf schema must be an array");
+      converted.anyOf = value.map(child => toGeminiSchema(child, depth + 1));
+    } else if (key === "$ref") {
+      if (typeof value !== "string" || !value.startsWith("#/$defs/")) {
+        throw new TypeError("Gemini tool schemas support only local $defs references");
+      }
+      converted.ref = value.replace("#/$defs/", "#/defs/");
+    } else if (key === "type" && Array.isArray(value)) {
+      const nonNullTypes = value.filter(type => type !== "null");
+      if (nonNullTypes.length !== 1) throw new TypeError("Gemini tool schemas support one non-null type");
+      converted.type = nonNullTypes[0];
+      if (nonNullTypes.length !== value.length) converted.nullable = true;
+    } else if (key === "enum" && Array.isArray(value)) {
+      converted.enum = value;
+    } else if (key === "required" && Array.isArray(value)) {
+      converted.required = value.filter(item => typeof item === "string");
+    } else if (["type", "nullable", "format", "description"].includes(key)) {
+      converted[key] = value;
+    }
+  }
+  return converted;
+}
+
 function toGeminiPart(part) {
   if (!part || typeof part !== "object") {
     throw new TypeError("AI message content parts must be objects");
@@ -58,7 +103,7 @@ function toGeminiRequest({ messages = [], tools = [], model, generationOptions =
     return {
       name: tool.name,
       description: tool.description,
-      parameters: tool.inputSchema,
+      parameters: toGeminiSchema(tool.inputSchema),
     };
   });
 
