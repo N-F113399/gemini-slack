@@ -1,0 +1,79 @@
+import { generate as generateGemini } from "../../gemini/geminiService.js";
+import { createAiGenerationResult } from "../aiProvider.js";
+
+function toGeminiPart(part) {
+  if (!part || typeof part !== "object") {
+    throw new TypeError("AI message content parts must be objects");
+  }
+  if (part.type === "text" && typeof part.text === "string") {
+    return { text: part.text };
+  }
+  if (part.type === "binary" && part.data && typeof part.mimeType === "string") {
+    return {
+      inlineData: {
+        mimeType: part.mimeType,
+        data: Buffer.from(part.data).toString("base64"),
+      },
+    };
+  }
+  throw new TypeError(`Unsupported provider-neutral AI content part: ${part.type || "unknown"}`);
+}
+
+function toGeminiRequest({ messages = [], model, generationOptions = {} } = {}) {
+  if (!Array.isArray(messages)) throw new TypeError("messages must be an array");
+  const systemMessage = messages.find(message => message?.role === "system");
+  const systemPrompt = (systemMessage?.content || [])
+    .filter(part => part?.type === "text")
+    .map(part => part.text)
+    .join("\n");
+
+  const contents = messages
+    .filter(message => message?.role !== "system")
+    .map(message => ({
+      role: message?.role === "assistant" ? "model" : "user",
+      parts: (message?.content || []).map(toGeminiPart),
+    }));
+
+  return {
+    contents,
+    systemPrompt,
+    ...(typeof model === "string" && model ? { model } : {}),
+    generationOptions,
+  };
+}
+
+export function createGeminiProvider({ generateImpl = generateGemini } = {}) {
+  if (typeof generateImpl !== "function") throw new TypeError("generateImpl must be a function");
+
+  return {
+    id: "gemini",
+    capabilities: Object.freeze({
+      textGeneration: true,
+      multimodalInput: true,
+      toolCalling: false,
+    }),
+    async generate(request = {}) {
+      const normalized = toGeminiRequest(request);
+      const result = await generateImpl({
+        contents: normalized.contents,
+        systemPrompt: normalized.systemPrompt,
+        ...(normalized.model ? { model: normalized.model } : {}),
+        generationOptions: normalized.generationOptions,
+      });
+      const usage = result?.usage || {};
+      return createAiGenerationResult({
+        provider: "gemini",
+        model: result?.model || process.env.GEMINI_MODEL || "gemini-flash-lite-latest",
+        content: typeof result?.text === "string" ? result.text : "",
+        finishReason: "stop",
+        usage: {
+          inputTokens: usage.promptTokenCount ?? usage.inputTokenCount,
+          outputTokens: usage.candidatesTokenCount ?? usage.outputTokenCount,
+          totalTokens: usage.totalTokenCount,
+        },
+      });
+    },
+  };
+}
+
+export { toGeminiPart, toGeminiRequest };
