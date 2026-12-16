@@ -25,8 +25,13 @@ function toGeminiPart(part) {
   throw new TypeError(`Unsupported provider-neutral AI content part: ${part.type || "unknown"}`);
 }
 
-function toGeminiRequest({ messages = [], model, generationOptions = {} } = {}) {
+function toGeminiRequest({ messages = [], tools = [], model, generationOptions = {} } = {}) {
   if (!Array.isArray(messages)) throw new TypeError("messages must be an array");
+  if (!Array.isArray(tools)) throw new TypeError("tools must be an array");
+  if (!generationOptions || typeof generationOptions !== "object" || Array.isArray(generationOptions)) {
+    throw new TypeError("generationOptions must be an object");
+  }
+
   const systemMessage = messages.find(message => message?.role === "system");
   const systemPrompt = (systemMessage?.content || [])
     .filter(part => part?.type === "text")
@@ -40,8 +45,26 @@ function toGeminiRequest({ messages = [], model, generationOptions = {} } = {}) 
       parts: (message?.content || []).map(toGeminiPart),
     }));
 
+  const geminiTools = tools.map(tool => {
+    if (!tool || typeof tool.name !== "string" || !tool.name.trim()) {
+      throw new TypeError("AI tool name is required");
+    }
+    if (typeof tool.description !== "string" || !tool.description.trim()) {
+      throw new TypeError("AI tool description is required");
+    }
+    if (!tool.inputSchema || typeof tool.inputSchema !== "object" || Array.isArray(tool.inputSchema)) {
+      throw new TypeError("AI tool inputSchema is required");
+    }
+    return {
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.inputSchema,
+    };
+  });
+
   return {
     contents,
+    tools: geminiTools,
     systemPrompt,
     ...(typeof model === "string" && model ? { model } : {}),
     generationOptions,
@@ -64,14 +87,18 @@ export function createGeminiProvider({ generateImpl = generateGemini } = {}) {
         contents: normalized.contents,
         systemPrompt: normalized.systemPrompt,
         ...(normalized.model ? { model: normalized.model } : {}),
-        tools: normalized.tools,\n        generationOptions: normalized.generationOptions,\n        signal: request.signal,
+        tools: normalized.tools,
+        generationOptions: normalized.generationOptions,
+        signal: request.signal,
       });
       const usage = result?.usage || {};
+      const toolCalls = Array.isArray(result?.toolCalls) ? result.toolCalls : [];
       return createAiGenerationResult({
         provider: "gemini",
         model: result?.model || process.env.GEMINI_MODEL || "gemini-flash-lite-latest",
         content: typeof result?.text === "string" ? result.text : "",
-        finishReason: "stop",
+        toolCalls,
+        finishReason: toolCalls.length > 0 ? "tool_calls" : "stop",
         usage: {
           inputTokens: usage.promptTokenCount ?? usage.inputTokenCount,
           outputTokens: usage.candidatesTokenCount ?? usage.outputTokenCount,
