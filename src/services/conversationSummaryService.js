@@ -30,12 +30,12 @@ async function generateAndSaveSummary({ channel_id, thread_ts, messages, previou
     messages,
   });
   const aiProvider = createConfiguredAiProvider();
-  const messages = createAiMessages({
+  const aiMessages = createAiMessages({
     systemPrompt: process.env.SYSTEM_PROMPT || "",
     history: [],
     userMessage: summaryPrompt,
   });
-  const result = await aiProvider.generate({ messages });
+  const result = await aiProvider.generate({ messages: aiMessages });
   const summary = (result.content || "").trim();
 
   if (!summary) {
