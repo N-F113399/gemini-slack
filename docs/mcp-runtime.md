@@ -43,7 +43,7 @@ For each entry in `headersEnv`, set the named environment variable in the deploy
 - Only allowlisted tools explicitly annotated with `readOnlyHint: true` and without `destructiveHint: true` are exposed. This annotation is still a server-provided hint, so the deployment allowlist and server trust review remain authoritative.
 - Tool descriptions, schema metadata, and returned text are marked as untrusted external content. Image and unsupported content blocks are omitted.
 - A timed-out invocation closes that MCP session and marks the server unavailable. The application does not retry an invocation because the remote server may already have completed it.
-- MCP initialization runs after the HTTP server starts. A failed or unavailable MCP server does not block ordinary chat or other configured servers.
+- MCP initialization runs after the HTTP server starts. Invalid per-server configuration, connection, or discovery failures disable only that server; malformed top-level JSON disables MCP configuration as a whole. A failed or unavailable MCP server does not block ordinary chat or other configured servers.
 
 ## Operational notes
 
