@@ -120,7 +120,7 @@ export async function generate({ contents, systemPrompt, model = null, tools = [
       lastErrorMsg = err.message;
       usageTracker.record({ provider: "gemini", service: "gemini", operation: "generate", success: false, latencyMs: Date.now() - startedAt, metadata: { model: currentModel, errorCode: "GEMINI_CLIENT_ERROR" } });
       logger.warn(`Gemini request threw on model=${currentModel} (${err.name}): ${err.message}`);
-      if (index === modelCandidates.length - 1) { failed = true; break; }
+      if (signal?.aborted || index === modelCandidates.length - 1) { failed = true; break; }
       continue;
     }
 
