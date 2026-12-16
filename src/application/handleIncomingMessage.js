@@ -49,7 +49,7 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
   if (!rawText && attachments.length === 0) missingFields.push("message.text");
 
   if (missingFields.length > 0) {
-    const guidance = "メンションの形式が不正です。もう一度メッセージを送ってください。";
+    const guidance = "メッセージ情報が不足しています。もう一度メッセージを送ってください。";
     logger.warn(`Missing required event fields: ${missingFields.join(", ")}`);
     if (channelId) {
       try { await reply(guidance); } catch (err) {
@@ -281,7 +281,7 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
   const cleanReply = result.text || "（応答がありませんでした）";
   const sourceText = searchSources.length > 0
     ? `\n\nSources:\n${searchSources
-      .map(source => `[${source.sourceId}] ${source.url ? `<${source.url}|${source.title}>` : source.title}`)
+      .map(source => `[${source.sourceId}] ${source.title}${source.url ? ` (${source.url})` : ""}`)
       .join("\n")}`
     : "";
   const displayReply = `${cleanReply}${sourceText}\n\n---\n使用モデル: ${result.model}`;
