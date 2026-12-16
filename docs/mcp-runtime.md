@@ -1,0 +1,51 @@
+# MCP Runtime Configuration
+
+MCP is disabled unless `MCP_SERVERS_CONFIG` is explicitly configured. The application connects only to deployment-owned Streamable HTTP endpoints; chat messages cannot add servers, headers, credentials, or permissions.
+
+## Dependencies and runtime
+
+The MCP client uses the official TypeScript SDK v1 line because the current deployment workflow targets Node.js 20. The SDK's Streamable HTTP transport is used; stdio and legacy SSE are not enabled. Ajv validates discovered JSON Schema input definitions.
+
+## Configuration
+
+Set `MCP_SERVERS_CONFIG` to a JSON object:
+
+```json
+{
+  "servers": [
+    {
+      "id": "github",
+      "enabled": false,
+      "transport": "streamable-http",
+      "url": "https://mcp.example.invalid/mcp",
+      "headersEnv": ["GITHUB_MCP_AUTHORIZATION"],
+      "allowedTools": ["get_issue", "list_issues"],
+      "readOnly": true,
+      "timeoutMs": 10000
+    }
+  ]
+}
+```
+
+The hostname above is illustrative and must be replaced with a trusted MCP endpoint. Keep `enabled` false until the endpoint, authentication method, and exact read-only tool allowlist have been reviewed.
+
+For each entry in `headersEnv`, set the named environment variable in the deployment environment. The final underscore-delimited segment determines the HTTP header name: for example, `GITHUB_MCP_AUTHORIZATION` supplies the `Authorization` header. Secret values are never included in model-visible metadata or application logs.
+
+## Validation and limits
+
+- Up to 10 server definitions and 50 exact allowlisted tool names per server.
+- Server IDs use lowercase letters, digits, and hyphens; tool names use exact names (no wildcard matching).
+- Production endpoints must use HTTPS. HTTP is accepted only for localhost in test mode.
+- URLs containing credentials or fragments, unknown config fields, duplicate IDs/tools, unsupported transports, and non-read-only declarations are rejected.
+- Per-server request timeout is 1–30 seconds. Connection startup uses at most three attempts with bounded backoff.
+- Discovered tool schemas are capped at 32 KiB; tool arguments at 16 KiB; serialized results at 32 KiB.
+- Tool calls are limited to five per user request and four provider rounds; the overall orchestration deadline is 45 seconds.
+- Tool descriptions and returned text are marked as untrusted external content. Image and unsupported content blocks are omitted.
+- A timed-out invocation closes that MCP session and marks the server unavailable. The application does not retry an invocation because the remote server may already have completed it.
+- MCP initialization runs after the HTTP server starts. A failed or unavailable MCP server does not block ordinary chat or other configured servers.
+
+## Operational notes
+
+No production MCP server or allowlist is enabled by default. Select a concrete use case and review its permissions before enabling a server. Write-capable tools remain out of scope; the `readOnly: true` setting is an administrative assertion and does not independently prove the remote tool's behavior.
+
+The existing SearchService remains separate and continues to handle web search.
