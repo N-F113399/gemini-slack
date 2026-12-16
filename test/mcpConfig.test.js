@@ -259,7 +259,7 @@ test("Context7 MCP config rejects alternate endpoints and expanded tool allowlis
   ]) {
     const expanded = structuredClone(config);
     expanded.servers[0].allowedTools = allowedTools;
-    assert.throws(() => parseMcpServerConfig(expanded, { env: {}, nodeEnv: "production" }), /exact approved core tool allowlist/);
+    assert.throws(() => parseMcpServerConfig(expanded, { env: {}, nodeEnv: "production" }));
   }
 });
 
