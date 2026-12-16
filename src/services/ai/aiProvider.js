@@ -32,6 +32,43 @@ export function normalizeAiUsage(usage = {}) {
   return Object.freeze({ inputTokens, outputTokens, totalTokens });
 }
 
+export function normalizeAiToolDefinition(tool = {}) {
+  if (typeof tool.name !== "string" || !tool.name.trim()) {
+    throw new TypeError("AI tool name must be a non-empty string");
+  }
+  if (typeof tool.description !== "string" || !tool.description.trim()) {
+    throw new TypeError("AI tool description must be a non-empty string");
+  }
+  if (!tool.inputSchema || typeof tool.inputSchema !== "object" || Array.isArray(tool.inputSchema)) {
+    throw new TypeError("AI tool inputSchema must be an object");
+  }
+  const source = tool.source === "mcp" ? "mcp" : "builtin";
+  return Object.freeze({
+    name: tool.name.trim(),
+    description: tool.description,
+    inputSchema: Object.freeze({ ...tool.inputSchema }),
+    source,
+    serverId: typeof tool.serverId === "string" ? tool.serverId : null,
+    originalName: typeof tool.originalName === "string" ? tool.originalName : null,
+    policy: tool.policy && typeof tool.policy === "object" ? Object.freeze({ ...tool.policy }) : null,
+  });
+}
+
+export function normalizeAiToolCall(toolCall = {}) {
+  if (typeof toolCall.name !== "string" || !toolCall.name.trim()) {
+    throw new TypeError("AI tool call name must be a non-empty string");
+  }
+  const args = toolCall.arguments ?? {};
+  if (!args || typeof args !== "object" || Array.isArray(args)) {
+    throw new TypeError("AI tool call arguments must be an object");
+  }
+  return Object.freeze({
+    id: typeof toolCall.id === "string" ? toolCall.id : null,
+    name: toolCall.name.trim(),
+    arguments: Object.freeze({ ...args }),
+  });
+}
+
 export function createAiGenerationResult({
   provider,
   model,
@@ -51,11 +88,13 @@ export function createAiGenerationResult({
     throw new TypeError("AI generation result toolCalls must be an array");
   }
 
+  const normalizedToolCalls = toolCalls.map(normalizeAiToolCall);
+
   return Object.freeze({
     provider,
     model: typeof model === "string" && model ? model : "unknown",
     content,
-    toolCalls: Object.freeze(toolCalls),
+    toolCalls: Object.freeze(normalizedToolCalls),
     finishReason,
     usage: normalizeAiUsage(usage),
     providerMetadata: Object.freeze({ ...providerMetadata }),
