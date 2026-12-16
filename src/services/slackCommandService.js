@@ -1,7 +1,7 @@
 import logger from "../utils/logger.js";
 import { getLatestReplies, saveMessage } from "./messageStore.js";
-import { generate } from "./gemini/geminiService.js";
-import { buildPrompt } from "./gemini/promptBuilder.js";
+import { createConfiguredAiProvider } from "./ai/aiProviderRegistry.js";
+import { createAiMessages } from "./ai/aiMessageBuilder.js";
 import { sendSlackMessage } from "./slackService.js";
 
 const COMMANDS = new Set([
@@ -42,14 +42,15 @@ export async function transformLatestAnswer({ channelId, threadTs, command }) {
     return { ok: false, reason: "no_bot_message" };
   }
 
-  const contents = buildPrompt({
+  const aiProvider = createConfiguredAiProvider();
+  const messages = createAiMessages({
     systemPrompt: process.env.SYSTEM_PROMPT || "",
     history: [],
     userMessage: `${STYLE_INSTRUCTIONS[command]}\n\nPrevious assistant answer:\n${sourceMessage.text}`,
   });
 
-  const result = await generate({ contents });
-  const reply = (result.text || "").trim();
+  const result = await aiProvider.generate({ messages });
+  const reply = (result.content || "").trim();
   if (!reply) return { ok: false, reason: "empty_response" };
 
   const slackResponse = await sendSlackMessage(channelId, threadTs, `${reply}\n\n---\n使用モデル: ${result.model}`);
