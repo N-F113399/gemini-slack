@@ -78,6 +78,7 @@ export function getGeminiResponseToolCalls(data) {
       arguments: part.functionCall.args && typeof part.functionCall.args === "object"
         ? part.functionCall.args
         : {},
+      ...(typeof part.thoughtSignature === "string" ? { providerMetadata: { thoughtSignature: part.thoughtSignature } } : {}),
     }));
 }
 
