@@ -4,18 +4,27 @@ import { createMcpClientAdapter } from "./mcpClientAdapter.js";
 import { createMcpToolRegistry } from "./mcpToolRegistry.js";
 
 export function createMcpRuntime({
-  config = parseMcpServerConfig(),
+  config = null,
   adapter = createMcpClientAdapter(),
   registry = createMcpToolRegistry({ logger }),
 } = {}) {
   let started = false;
   let startPromise = null;
+  let effectiveConfig = config;
 
   async function start() {
     if (started) return registry;
     if (startPromise) return startPromise;
     startPromise = (async () => {
-      await Promise.all(config.filter(server => server.enabled).map(async server => {
+      if (effectiveConfig === null) {
+        try {
+          effectiveConfig = parseMcpServerConfig();
+        } catch {
+          logger.error("MCP configuration is invalid; MCP tools remain disabled");
+          effectiveConfig = [];
+        }
+      }
+      await Promise.all(effectiveConfig.filter(server => server.enabled).map(async server => {
         try {
           const client = await adapter.connect(server);
           registry.registerServer(server, client);
@@ -36,4 +45,10 @@ export function createMcpRuntime({
   }
 
   return Object.freeze({ start, close, registry });
+}
+
+let defaultRuntime = null;
+export function getMcpRuntime() {
+  if (!defaultRuntime) defaultRuntime = createMcpRuntime();
+  return defaultRuntime;
 }
