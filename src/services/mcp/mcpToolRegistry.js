@@ -59,7 +59,7 @@ export function createMcpToolRegistry({ logger = null } = {}) {
   }
 
   async function discover() {
-    for (const [serverId, entry] of servers) {
+    await Promise.all([...servers.entries()].map(async ([serverId, entry]) => {
       try {
         const response = await entry.client.listTools();
         const discovered = Array.isArray(response?.tools) ? response.tools : [];
@@ -101,7 +101,7 @@ export function createMcpToolRegistry({ logger = null } = {}) {
         try { await entry.client.close(); } catch {}
         logger?.warn?.(`MCP server unavailable (${serverId}): discovery_failed`);
       }
-    }
+    }));
   }
 
   function getDefinitions() {
