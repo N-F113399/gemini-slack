@@ -31,7 +31,10 @@ export function createMcpRuntime({
     startPromise = (async () => {
       if (effectiveConfig === null) {
         try {
-          effectiveConfig = parseMcpServerConfig();
+          effectiveConfig = parseMcpServerConfig(undefined, {
+            isolateServerErrors: true,
+            onServerError: serverId => logger.warn(`MCP server configuration rejected (${serverId}): invalid_config`),
+          });
         } catch {
           logger.error("MCP configuration is invalid; MCP tools remain disabled");
           effectiveConfig = [];
