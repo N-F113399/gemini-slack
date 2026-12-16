@@ -71,6 +71,9 @@ export function createMcpToolRegistry({ logger = null } = {}) {
             throw new Error("MCP server returned an invalid tool name");
           }
           if (!entry.config.allowedTools.includes(tool.name)) continue;
+          if (tool.annotations?.readOnlyHint !== true || tool.annotations?.destructiveHint === true) {
+            throw new Error("MCP tool is not explicitly annotated as read-only");
+          }
           const name = `${serverId}__${tool.name}`;
           if (tools.has(name) || names.has(name)) throw new Error("MCP tool name collision");
           const description = typeof tool.description === "string" ? tool.description.slice(0, MAX_TOOL_DESCRIPTION_LENGTH) : "";
