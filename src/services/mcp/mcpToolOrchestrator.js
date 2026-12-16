@@ -2,6 +2,12 @@ const DEFAULT_MAX_TOOL_CALLS = 5;
 const DEFAULT_MAX_ROUNDS = 4;
 const DEFAULT_REQUEST_TIMEOUT_MS = 45000;
 
+function addUsage(total, usage = {}) {
+  for (const key of ["inputTokens", "outputTokens", "totalTokens"]) {
+    if (Number.isFinite(usage[key]) && usage[key] >= 0) total[key] += usage[key];
+  }
+}
+
 export async function generateWithMcpTools({
   provider,
   messages,
@@ -27,6 +33,9 @@ export async function generateWithMcpTools({
 
   const conversation = [...messages];
   let callsExecuted = 0;
+  let generationsWithTools = 0;
+  const accumulatedUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+  const usageSeen = { inputTokens: false, outputTokens: false, totalTokens: false };
   try {
     for (let round = 0; round < maxRounds; round += 1) {
       if (controller.signal.aborted) throw Object.assign(new Error("AI request deadline exceeded"), { code: "MCP_DEADLINE" });
@@ -35,7 +44,26 @@ export async function generateWithMcpTools({
         tools,
         signal: controller.signal,
       });
-      if (!Array.isArray(result?.toolCalls) || result.toolCalls.length === 0) return result;
+      if (!Array.isArray(result?.toolCalls) || result.toolCalls.length === 0) {
+        if (generationsWithTools === 0) return result;
+        addUsage(accumulatedUsage, result.usage);
+        for (const key of Object.keys(usageSeen)) {
+          if (Number.isFinite(result.usage?.[key]) && result.usage[key] >= 0) usageSeen[key] = true;
+        }
+        return {
+          ...result,
+          usage: {
+            inputTokens: usageSeen.inputTokens ? accumulatedUsage.inputTokens : null,
+            outputTokens: usageSeen.outputTokens ? accumulatedUsage.outputTokens : null,
+            totalTokens: usageSeen.totalTokens ? accumulatedUsage.totalTokens : null,
+          },
+        };
+      }
+      generationsWithTools += 1;
+      addUsage(accumulatedUsage, result.usage);
+      for (const key of Object.keys(usageSeen)) {
+        if (Number.isFinite(result.usage?.[key]) && result.usage[key] >= 0) usageSeen[key] = true;
+      }
       if (callsExecuted + result.toolCalls.length > maxToolCalls) {
         throw Object.assign(new Error("AI tool-call limit exceeded"), { code: "MCP_TOOL_LIMIT" });
       }
