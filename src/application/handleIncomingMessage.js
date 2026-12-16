@@ -245,7 +245,7 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
       service: "ai",
       operation: "generate",
       success: true,
-      latencyMs: Date.now() - geminiStartedAt,
+      latencyMs: Date.now() - generationStartedAt,
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
       totalTokens: usage.totalTokens,
@@ -269,11 +269,11 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
       service: "ai",
       operation: "generate",
       success: false,
-      latencyMs: Date.now() - geminiStartedAt,
+      latencyMs: Date.now() - generationStartedAt,
       metadata: { code: err?.code || null },
     });
     logger.error(`AI provider error (${aiProvider.id}): ${err.message}`);
-    await reply("Gemini でエラーが発生しました。少し時間をおいて再度お試しください。");
+    await reply("AIサービスでエラーが発生しました。少し時間をおいて再度お試しください。");
     return;
   }
 
