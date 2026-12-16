@@ -113,6 +113,7 @@ export function createMcpToolRegistry({ logger = null } = {}) {
   async function execute(toolCall, { signal } = {}) {
     const entry = tools.get(toolCall?.name);
     if (!entry || !entry.server.available) {
+      logger?.warn?.("MCP tool request denied: unknown_or_unavailable");
       return { name: toolCall?.name || "unknown", content: JSON.stringify({ error: "Tool unavailable." }), isError: true };
     }
     if (signal?.aborted) {
@@ -120,6 +121,7 @@ export function createMcpToolRegistry({ logger = null } = {}) {
     }
     if (!toolCall.arguments || typeof toolCall.arguments !== "object" || Array.isArray(toolCall.arguments)
       || ![Object.prototype, null].includes(Object.getPrototypeOf(toolCall.arguments))) {
+      logger?.warn?.(`MCP tool request denied (${entry.server.config.id}/${entry.originalName}): argument_validation`);
       return { name: toolCall.name, content: JSON.stringify({ error: "Invalid tool arguments." }), isError: true };
     }
     let argumentBytes;
@@ -127,6 +129,7 @@ export function createMcpToolRegistry({ logger = null } = {}) {
       return { name: toolCall.name, content: JSON.stringify({ error: "Invalid tool arguments." }), isError: true };
     }
     if (argumentBytes > MAX_ARGUMENT_BYTES || !entry.validate(toolCall.arguments)) {
+      logger?.warn?.(`MCP tool request denied (${entry.server.config.id}/${entry.originalName}): argument_validation`);
       return { name: toolCall.name, content: JSON.stringify({ error: "Tool arguments failed schema validation." }), isError: true };
     }
     const startedAt = Date.now();
