@@ -59,7 +59,7 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
     return;
   }
 
-  const userMessage = rawText.replace(/<@[^>]+>\s*/, "").trim();
+  const userMessage = rawText.trim();
   const maxUserMessageLengthEnv = Number(process.env.MAX_USER_MESSAGE_LENGTH);
   const maxUserMessageLength = Number.isFinite(maxUserMessageLengthEnv)
     ? maxUserMessageLengthEnv
