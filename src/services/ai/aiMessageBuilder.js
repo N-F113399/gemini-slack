@@ -14,7 +14,10 @@ export function createAiMessages({
   if (!Array.isArray(inputParts)) throw new TypeError("inputParts must be an array");
 
   const messages = [];
-  if (systemPrompt) messages.push({ role: "system", content: [createTextPart(systemPrompt)] });
+  if (systemPrompt) {
+    messages.push({ role: "system", content: [createTextPart(systemPrompt)] });
+    messages.push({ role: "user", content: [createTextPart(systemPrompt)] });
+  }
   if (summary) messages.push({
     role: "user",
     content: [createTextPart(`Conversation Summary:\n${summary}`)],
