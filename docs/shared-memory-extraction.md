@@ -11,7 +11,7 @@ Phase F-2 adds provider-neutral extraction of durable workspace memories from th
 - The model returns strict JSON. Application code validates the schema, evidence excerpt, confidence, importance, privacy filters, and existing F-1 memory policy.
 - New exact-key memories are inserted through the encrypted F-1 repository. A changed value for an existing key creates a pending update proposal; it never overwrites the active memory.
 - Cross-key semantic contradiction detection is intentionally deferred. The first implementation matches exact normalized memory keys only.
-- Provider calls time out after 15 seconds. Failures are best-effort and do not affect the already-delivered response.
+- Provider calls time out after 20 seconds, abort the in-flight Gemini request, and allow at most one fallback-model retry. Failures are best-effort and do not affect the already-delivered response.
 - Logs contain outcome metadata only; message text, evidence, candidate content, decrypted memory, and raw provider errors are not logged.
 
 ## Production activation
