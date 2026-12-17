@@ -23,6 +23,8 @@ test("normalizeSlackEvent maps actor, conversation, message, and attachments", (
     }],
   }), {
     actor: { id: "U123" },
+    workspace: { id: null },
+    memoryEligibility: { checked: false, allowed: false },
     conversation: { id: "C123", threadId: "100.1" },
     message: {
       id: "100.2",
