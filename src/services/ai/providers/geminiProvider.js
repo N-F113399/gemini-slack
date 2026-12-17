@@ -143,6 +143,7 @@ export function createGeminiProvider({ generateImpl = generateGemini } = {}) {
           tools: normalized.tools,
           generationOptions: normalized.generationOptions,
           signal: request.signal,
+          retryLimit: request.retryLimit,
         });
       } catch (error) {
         const normalizedError = new Error(error?.message || "AI provider request failed", { cause: error });

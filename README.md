@@ -190,6 +190,7 @@ docs/       Technical documentation covering Architecture, development, operatio
 - [`docs/mcp-runtime.md`](docs/mcp-runtime.md)
 - [`docs/github-mcp-server.md`](docs/github-mcp-server.md)
 - [`docs/context7-mcp-server.md`](docs/context7-mcp-server.md)
+- [`docs/shared-memory-extraction.md`](docs/shared-memory-extraction.md)
 
 ## Roadmap
 

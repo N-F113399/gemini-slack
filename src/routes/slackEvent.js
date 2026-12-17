@@ -155,7 +155,7 @@ router.post("/", async (req, res) => {
   logger.debug(`Event accepted: type=${event.type || "unknown"} user=${event.user || "none"} channel=${event.channel || "none"}`);
 
   try {
-    await handleAppMention(event);
+    await handleAppMention(event, { workspaceId: req.body?.team_id || event.team_id || null });
   } catch (err) {
     forgetProcessedEvent(eventKey);
     logger.error("Error handling mention: " + err.message);

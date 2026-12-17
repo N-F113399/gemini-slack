@@ -23,6 +23,8 @@ test("normalizeSlackEvent maps actor, conversation, message, and attachments", (
     }],
   }), {
     actor: { id: "U123" },
+    workspace: { id: null },
+    memoryEligibility: { checked: false, allowed: false },
     conversation: { id: "C123", threadId: "100.1" },
     message: {
       id: "100.2",
@@ -63,4 +65,13 @@ test("createSlackMessageSender reports unsuccessful delivery", async () => {
     await sender({ conversationId: "C123", threadId: null, text: "hello" }),
     { success: false, messageId: null },
   );
+});
+
+test("normalizeSlackEvent derives workspace scope from trusted Slack team metadata", () => {
+  const request = normalizeSlackEvent(
+    { user: "U123", channel: "C123", ts: "100.2" },
+    { workspaceId: "T123" },
+  );
+  assert.equal(request.workspace.id, "slack:T123");
+  assert.deepEqual(request.memoryEligibility, { checked: false, allowed: false });
 });
