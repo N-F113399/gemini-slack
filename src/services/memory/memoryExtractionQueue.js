@@ -4,6 +4,7 @@ const DEFAULT_WORKSPACE_WINDOW_MS = 60_000;
 const DEFAULT_MAX_JOBS_PER_WORKSPACE = 10;
 const DEDUPE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_DEDUPE_KEYS = 10_000;
+const MAX_TRACKED_WORKSPACES = 1_000;
 
 export function createMemoryExtractionQueue({
   processor,
@@ -56,12 +57,19 @@ export function createMemoryExtractionQueue({
       if (seen.has(key)) return { accepted: false, reason: "duplicate" };
       if (pending.length + active >= maxQueueSize) return { accepted: false, reason: "queue_full" };
 
+      for (const [workspaceKey, timestamps] of workspaceJobs) {
+        const activeTimestamps = timestamps.filter(timestamp => now - timestamp < workspaceWindowMs);
+        if (activeTimestamps.length === 0) workspaceJobs.delete(workspaceKey);
+        else workspaceJobs.set(workspaceKey, activeTimestamps);
+      }
       const recent = (workspaceJobs.get(job.workspaceId) || [])
         .filter(timestamp => now - timestamp < workspaceWindowMs);
       if (recent.length >= maxJobsPerWorkspace) return { accepted: false, reason: "workspace_rate_limited" };
 
       recent.push(now);
+      workspaceJobs.delete(job.workspaceId);
       workspaceJobs.set(job.workspaceId, recent);
+      while (workspaceJobs.size > MAX_TRACKED_WORKSPACES) workspaceJobs.delete(workspaceJobs.keys().next().value);
       seen.set(key, now);
       while (seen.size > MAX_DEDUPE_KEYS) seen.delete(seen.keys().next().value);
       pending.push({ ...job });
