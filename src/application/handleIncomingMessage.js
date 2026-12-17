@@ -19,7 +19,7 @@ import { executeSearchQueryPlan } from "../services/search/searchQueryExecutor.j
 import { usageTracker } from "../services/usage/usageTracker.js";
 import { getMcpRuntime } from "../services/mcp/mcpRuntime.js";
 import { generateWithMcpTools } from "../services/mcp/mcpToolOrchestrator.js";
-import { enqueueSharedMemoryExtraction } from "../services/memory/sharedMemoryRuntime.js";
+import { enqueueSharedMemoryExtraction, getSharedMemoryContext } from "../services/memory/sharedMemoryRuntime.js";
 
 const DEFAULT_HISTORY_LIMIT = 10;
 const DEFAULT_MAX_USER_MESSAGE_LENGTH = 4000;
