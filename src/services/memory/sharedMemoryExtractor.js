@@ -18,7 +18,7 @@ async function generateWithTimeout(provider, messages, timeoutMs = 20000) {
   let timer;
   try {
     return await Promise.race([
-      provider.generate({ messages, signal: controller.signal, retryLimit: 1 }),
+      provider.generate({ messages, signal: controller.signal, retryLimit: 1, generationOptions: { maxOutputTokens: 1024 } }),
       new Promise((_, reject) => {
         timer = setTimeout(() => {
           controller.abort();
