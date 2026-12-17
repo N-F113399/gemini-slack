@@ -104,3 +104,156 @@ alter table public.shared_memory_audit_events enable row level security;
 
 -- Backend uses the Supabase service-role key. Explicit workspace predicates
 -- remain mandatory in the repository because service-role access bypasses RLS.
+
+
+-- Mutations that span multiple rows are implemented as database functions so
+-- the version snapshot, active record, proposal status, and audit event commit
+-- or roll back together. The backend invokes these with the service-role key.
+create or replace function public.approve_shared_memory_proposal_atomic(
+  p_workspace_id text,
+  p_proposal_id uuid,
+  p_actor_ref text,
+  p_expected_version integer,
+  p_category text,
+  p_content_cipher text,
+  p_iv text,
+  p_auth_tag text,
+  p_enc_version integer,
+  p_confidence real,
+  p_importance smallint,
+  p_source_platform text,
+  p_source_conversation_id text,
+  p_source_message_id text,
+  p_source_actor_ref text
+)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_proposal public.shared_memory_proposals%rowtype;
+  v_current public.shared_memories%rowtype;
+  v_now timestamptz := now();
+begin
+  select * into v_proposal
+  from public.shared_memory_proposals
+  where workspace_id = p_workspace_id
+    and id = p_proposal_id
+    and status = 'pending'
+    and operation = 'propose_update'
+  for update;
+
+  if not found then
+    return false;
+  end if;
+
+  select * into v_current
+  from public.shared_memories
+  where workspace_id = p_workspace_id
+    and id = v_proposal.memory_id
+    and status = 'active'
+  for update;
+
+  if not found then
+    raise exception 'Shared memory proposal target is unavailable';
+  end if;
+
+  if v_current.current_version <> p_expected_version then
+    raise exception 'Shared memory changed while proposal was being approved';
+  end if;
+
+  insert into public.shared_memory_versions (
+    memory_id, workspace_id, version, category,
+    content_cipher, iv, auth_tag, enc_version,
+    confidence, importance, source_platform,
+    source_conversation_id, source_message_id, source_actor_ref,
+    created_by_actor_ref
+  ) values (
+    v_current.id, p_workspace_id, v_current.current_version, v_current.category,
+    v_current.content_cipher, v_current.iv, v_current.auth_tag, v_current.enc_version,
+    v_current.confidence, v_current.importance, v_current.source_platform,
+    v_current.source_conversation_id, v_current.source_message_id, v_current.source_actor_ref,
+    p_actor_ref
+  );
+
+  update public.shared_memories
+  set category = p_category,
+      content_cipher = p_content_cipher,
+      iv = p_iv,
+      auth_tag = p_auth_tag,
+      enc_version = p_enc_version,
+      current_version = v_current.current_version + 1,
+      confidence = p_confidence,
+      importance = p_importance,
+      source_platform = p_source_platform,
+      source_conversation_id = p_source_conversation_id,
+      source_message_id = p_source_message_id,
+      source_actor_ref = p_source_actor_ref,
+      updated_at = v_now
+  where workspace_id = p_workspace_id
+    and id = v_current.id;
+
+  update public.shared_memory_proposals
+  set status = 'approved',
+      reviewer_actor_ref = p_actor_ref,
+      reviewed_at = v_now,
+      updated_at = v_now
+  where workspace_id = p_workspace_id
+    and id = p_proposal_id
+    and status = 'pending';
+
+  insert into public.shared_memory_audit_events (
+    workspace_id, memory_id, proposal_id, event_type, actor_ref, outcome
+  ) values (
+    p_workspace_id, v_current.id, p_proposal_id,
+    'memory_update_approved', p_actor_ref, 'success'
+  );
+
+  return true;
+end;
+$$;
+
+create or replace function public.delete_shared_memory_atomic(
+  p_workspace_id text,
+  p_memory_id uuid,
+  p_actor_ref text
+)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_deleted_id uuid;
+begin
+  delete from public.shared_memories
+  where workspace_id = p_workspace_id
+    and id = p_memory_id
+  returning id into v_deleted_id;
+
+  if v_deleted_id is null then
+    return false;
+  end if;
+
+  insert into public.shared_memory_audit_events (
+    workspace_id, memory_id, event_type, actor_ref, outcome
+  ) values (
+    p_workspace_id, v_deleted_id, 'memory_deleted', p_actor_ref, 'success'
+  );
+
+  return true;
+end;
+$$;
+
+-- These functions are intended for the trusted backend only.
+revoke all on function public.approve_shared_memory_proposal_atomic(
+  text, uuid, text, integer, text, text, text, text, integer, real, smallint,
+  text, text, text, text
+) from public, anon, authenticated;
+revoke all on function public.delete_shared_memory_atomic(text, uuid, text)
+  from public, anon, authenticated;
+grant execute on function public.approve_shared_memory_proposal_atomic(
+  text, uuid, text, integer, text, text, text, text, integer, real, smallint,
+  text, text, text, text
+) to service_role;
+grant execute on function public.delete_shared_memory_atomic(text, uuid, text)
+  to service_role;
