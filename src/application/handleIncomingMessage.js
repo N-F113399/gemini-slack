@@ -19,6 +19,7 @@ import { executeSearchQueryPlan } from "../services/search/searchQueryExecutor.j
 import { usageTracker } from "../services/usage/usageTracker.js";
 import { getMcpRuntime } from "../services/mcp/mcpRuntime.js";
 import { generateWithMcpTools } from "../services/mcp/mcpToolOrchestrator.js";
+import { enqueueSharedMemoryExtraction } from "../services/memory/sharedMemoryRuntime.js";
 
 const DEFAULT_HISTORY_LIMIT = 10;
 const DEFAULT_MAX_USER_MESSAGE_LENGTH = 4000;
@@ -317,6 +318,15 @@ export async function handleIncomingMessage(request, { sendMessage, resolveConte
       });
       updateSummaryIfNeeded({ channel_id: channelId, thread_ts: threadTs })
         .catch((err) => logger.error(`Detached summary update failed: ${err.message}`));
+      const memoryJob = enqueueSharedMemoryExtraction({
+        request,
+        provider: aiProvider,
+        userText: userMessage,
+      });
+      if (!memoryJob.accepted && memoryJob.reason !== "disabled"
+        && memoryJob.reason !== "eligibility_unverified") {
+        logger.info(`Shared memory extraction not queued: reason=${memoryJob.reason}`);
+      }
     } else {
       logger.error("Message delivery returned unsuccessful when sending AI reply");
     }
