@@ -157,7 +157,7 @@ export async function searchSharedMemories({ workspaceId, tokenDigests, limit = 
     .select("*")
     .eq("workspace_id", scope)
     .eq("status", "active")
-    .contains("search_tokens", [])
+    .eq("search_tokens", "{}")
     .order("updated_at", { ascending: false })
     .limit(limit);
   if (signal && typeof fallback.abortSignal === "function") fallback = fallback.abortSignal(signal);
