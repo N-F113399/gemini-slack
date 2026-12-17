@@ -4,6 +4,7 @@ import { parseMemoryExtractionResponse } from "../src/services/memory/memoryExtr
 import { evaluateMemoryExtractionCandidate } from "../src/services/memory/memoryExtractionPolicy.js";
 import { extractSharedMemories } from "../src/services/memory/sharedMemoryExtractor.js";
 import { createMemoryExtractionQueue } from "../src/services/memory/memoryExtractionQueue.js";
+import { enqueueSharedMemoryExtraction } from "../src/services/memory/sharedMemoryRuntime.js";
 
 const candidate = {
   category: "preference",
@@ -113,4 +114,26 @@ test("queue deduplicates source messages, bounds work, and limits workspace rate
   assert.deepEqual(queue.enqueue({ ...job, messageId: "M2" }), {
     accepted: false, reason: "workspace_rate_limited",
   });
+});
+
+test("runtime remains fail-closed until contributor opt-out eligibility is verified", () => {
+  const previous = process.env.SHARED_MEMORY_EXTRACTION_ENABLED;
+  process.env.SHARED_MEMORY_EXTRACTION_ENABLED = "true";
+  try {
+    const result = enqueueSharedMemoryExtraction({
+      request: {
+        workspace: { id: "slack:T1" },
+        actor: { id: "U1" },
+        message: { id: "M1" },
+        metadata: { platform: "slack" },
+        memoryEligibility: { checked: false, allowed: false },
+      },
+      provider: { generate: async () => ({ content: '{"candidates":[]}' }) },
+      userText: "A stable fact.",
+    });
+    assert.deepEqual(result, { accepted: false, reason: "eligibility_unverified" });
+  } finally {
+    if (previous === undefined) delete process.env.SHARED_MEMORY_EXTRACTION_ENABLED;
+    else process.env.SHARED_MEMORY_EXTRACTION_ENABLED = previous;
+  }
 });
