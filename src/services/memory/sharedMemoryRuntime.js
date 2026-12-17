@@ -44,9 +44,13 @@ export function enqueueSharedMemoryExtraction({ request, provider, userText }) {
     userText,
     provider,
     minConfidence: Number.isFinite(Number(process.env.SHARED_MEMORY_EXTRACTION_MIN_CONFIDENCE))
+      && Number(process.env.SHARED_MEMORY_EXTRACTION_MIN_CONFIDENCE) >= 0.85
+      && Number(process.env.SHARED_MEMORY_EXTRACTION_MIN_CONFIDENCE) <= 1
       ? Number(process.env.SHARED_MEMORY_EXTRACTION_MIN_CONFIDENCE)
       : 0.85,
-    minImportance: Number.isFinite(Number(process.env.SHARED_MEMORY_EXTRACTION_MIN_IMPORTANCE))
+    minImportance: Number.isInteger(Number(process.env.SHARED_MEMORY_EXTRACTION_MIN_IMPORTANCE))
+      && Number(process.env.SHARED_MEMORY_EXTRACTION_MIN_IMPORTANCE) >= 3
+      && Number(process.env.SHARED_MEMORY_EXTRACTION_MIN_IMPORTANCE) <= 5
       ? Number(process.env.SHARED_MEMORY_EXTRACTION_MIN_IMPORTANCE)
       : 3,
     source: {
