@@ -27,6 +27,9 @@ export function evaluateMemoryExtractionCandidate(candidate, userText, {
   minConfidence = MEMORY_EXTRACTION_MIN_CONFIDENCE,
   minImportance = MEMORY_EXTRACTION_MIN_IMPORTANCE,
 } = {}) {
+  if (/(?:don't remember|do not remember|don't save|do not save|don't share|do not share|覚えないで|記憶しないで|保存しないで|共有しないで)/i.test(userText)) {
+    return { eligible: false, reason: "explicit_no_memory_request" };
+  }
   if (candidate.intent === "ignore") return { eligible: false, reason: "model_ignored" };
   if (candidate.confidence < minConfidence) return { eligible: false, reason: "low_confidence" };
   if (candidate.importance < minImportance) return { eligible: false, reason: "low_importance" };
