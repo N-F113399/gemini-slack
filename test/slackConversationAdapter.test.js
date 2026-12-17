@@ -64,3 +64,12 @@ test("createSlackMessageSender reports unsuccessful delivery", async () => {
     { success: false, messageId: null },
   );
 });
+
+test("normalizeSlackEvent derives workspace scope from trusted Slack team metadata", () => {
+  const request = normalizeSlackEvent(
+    { user: "U123", channel: "C123", ts: "100.2" },
+    { workspaceId: "T123" },
+  );
+  assert.equal(request.workspace.id, "slack:T123");
+  assert.deepEqual(request.memoryEligibility, { checked: false, allowed: false });
+});
