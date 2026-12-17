@@ -22,7 +22,7 @@ export function createMemoryExtractionQueue({
   const workspaceJobs = new Map();
   let active = 0;
 
-  function nowOrCurrent() { return Date.now(); }\n\n  function pump() {
+  function pump() {
     while (active < concurrency && pending.length > 0) {
       const job = pending.shift();
       active += 1;
@@ -46,22 +46,24 @@ export function createMemoryExtractionQueue({
       if (!job || typeof job.workspaceId !== "string" || !job.workspaceId
         || typeof job.messageId !== "string" || !job.messageId
         || typeof job.platform !== "string" || !job.platform) return { accepted: false, reason: "invalid_scope" };
-      const key = `${job.platform}:${job.workspaceId}:${job.messageId}`;
+
+      const now = Date.now();
       for (const [seenKey, timestamp] of seen) {
-        if (nowOrCurrent() - timestamp >= DEDUPE_TTL_MS) seen.delete(seenKey);
+        if (now - timestamp >= DEDUPE_TTL_MS) seen.delete(seenKey);
         else break;
       }
+      const key = `${job.platform}:${job.workspaceId}:${job.messageId}`;
       if (seen.has(key)) return { accepted: false, reason: "duplicate" };
       if (pending.length + active >= maxQueueSize) return { accepted: false, reason: "queue_full" };
 
-      const now = Date.now();
       const recent = (workspaceJobs.get(job.workspaceId) || [])
         .filter(timestamp => now - timestamp < workspaceWindowMs);
       if (recent.length >= maxJobsPerWorkspace) return { accepted: false, reason: "workspace_rate_limited" };
 
       recent.push(now);
       workspaceJobs.set(job.workspaceId, recent);
-      seen.set(key, now);\n      while (seen.size > MAX_DEDUPE_KEYS) seen.delete(seen.keys().next().value);
+      seen.set(key, now);
+      while (seen.size > MAX_DEDUPE_KEYS) seen.delete(seen.keys().next().value);
       pending.push({ ...job });
       pump();
       return { accepted: true };
