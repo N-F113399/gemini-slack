@@ -2,18 +2,24 @@ import { handleIncomingMessage } from "../../application/handleIncomingMessage.j
 import { sendSlackMessage } from "../../services/slackService.js";
 import { resolveMessageContents } from "../../services/content/messageContentResolver.js";
 
-export function normalizeSlackEvent(event = {}) {
+export function normalizeSlackEvent(event = {}, { workspaceId } = {}) {
   const files = Array.isArray(event.files) ? event.files : [];
+  const trustedWorkspaceId = typeof workspaceId === "string" && workspaceId.trim()
+    ? `slack:${workspaceId.trim()}`
+    : (typeof event.team_id === "string" && event.team_id.trim() ? `slack:${event.team_id.trim()}` : null);
 
   return {
     actor: { id: event.user || null },
+    workspace: { id: trustedWorkspaceId },
+    // F-4 will replace this fail-closed placeholder with a verified per-user opt-out lookup.
+    memoryEligibility: { checked: false, allowed: false },
     conversation: {
       id: event.channel || null,
       threadId: event.thread_ts || event.ts || null,
     },
     message: {
       id: event.ts || null,
-      text: typeof event.text === "string" ? event.text.replace(/<@[^>]+>\s*/, "") : "",
+      text: typeof event.text === "string" ? event.text.replace(/<@[^>]+>\\s*/, "") : "",
       attachments: files.map(file => ({
         id: file.id,
         name: file.name || null,
@@ -37,8 +43,8 @@ export function createSlackMessageSender(sendSlackMessageImpl = sendSlackMessage
   };
 }
 
-export function handleSlackConversationEvent(event) {
-  return handleIncomingMessage(normalizeSlackEvent(event), {
+export function handleSlackConversationEvent(event, options = {}) {
+  return handleIncomingMessage(normalizeSlackEvent(event, options), {
     sendMessage: createSlackMessageSender(),
     resolveContents: ({ attachments, text }) => resolveMessageContents({
       files: attachments,
