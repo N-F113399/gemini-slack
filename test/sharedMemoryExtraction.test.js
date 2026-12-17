@@ -33,6 +33,9 @@ test("memory extraction policy requires exact user-authored evidence and durable
   assert.equal(evaluateMemoryExtractionCandidate({
     ...candidate, content: "The team might use TypeScript.",
   }, candidate.evidence).reason, "transient_or_uncertain");
+  assert.equal(evaluateMemoryExtractionCandidate({
+    ...candidate, content: "The user has a medical condition.",
+  }, candidate.evidence).reason, "sensitive_content");
 });
 
 test("extractor creates new memories and proposes same-key changes without overwriting", async () => {
