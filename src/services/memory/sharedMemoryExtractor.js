@@ -13,13 +13,17 @@ Use at most 5 candidates. Evidence must be copied verbatim from the input. If no
 
 const normalizeContent = value => value.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
 
-async function generateWithTimeout(provider, messages, timeoutMs = 15000) {
+async function generateWithTimeout(provider, messages, timeoutMs = 20000) {
+  const controller = new AbortController();
   let timer;
   try {
     return await Promise.race([
-      provider.generate({ messages }),
+      provider.generate({ messages, signal: controller.signal, retryLimit: 1 }),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(Object.assign(new Error("Memory extraction timed out"), { code: "MEMORY_EXTRACTION_TIMEOUT" })), timeoutMs);
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(Object.assign(new Error("Memory extraction timed out"), { code: "MEMORY_EXTRACTION_TIMEOUT" }));
+        }, timeoutMs);
         timer.unref?.();
       }),
     ]);
