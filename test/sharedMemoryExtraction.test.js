@@ -109,4 +109,7 @@ test("queue deduplicates source messages, bounds work, and limits workspace rate
   release();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(processed, 1);
+  assert.deepEqual(queue.enqueue({ ...job, messageId: "M2" }), {
+    accepted: false, reason: "workspace_rate_limited",
+  });
 });
