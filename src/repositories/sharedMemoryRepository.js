@@ -48,11 +48,7 @@ function toPublicMemory(row) {
   };
 }
 
-export async function createSharedMemory({
-  workspaceId,
-  candidate,
-  source,
-}) {
+export async function createSharedMemory({ workspaceId, candidate, source }) {
   const scope = requireWorkspaceId(workspaceId);
   const validation = validateMemoryCandidate(candidate);
   if (!validation.valid) {
@@ -128,12 +124,7 @@ export async function listSharedMemories({ workspaceId, limit = 50, offset = 0 }
   return (data || []).map(toPublicMemory);
 }
 
-export async function proposeSharedMemoryUpdate({
-  workspaceId,
-  memoryId,
-  candidate,
-  source,
-}) {
+export async function proposeSharedMemoryUpdate({ workspaceId, memoryId, candidate, source }) {
   const scope = requireWorkspaceId(workspaceId);
   if (typeof memoryId !== "string" || !memoryId) throw new TypeError("memoryId is required");
   const validation = validateMemoryCandidate(candidate);
@@ -187,35 +178,13 @@ export async function deleteSharedMemory({ workspaceId, memoryId, actor }) {
   requireAdmin(actor);
   if (typeof memoryId !== "string" || !memoryId) throw new TypeError("memoryId is required");
   const supabase = await getSupabase();
-
-  const { data: target, error: lookupError } = await supabase
-    .from("shared_memories")
-    .select("id")
-    .eq("workspace_id", scope)
-    .eq("id", memoryId)
-    .maybeSingle();
-  if (lookupError) throw new Error("Failed to locate shared memory");
-  if (!target) return false;
-
-  // Content-bearing versions and proposals cascade with the logical record.
-  // The audit row is a content-free tombstone.
-  const { error: deleteError } = await supabase
-    .from("shared_memories")
-    .delete()
-    .eq("workspace_id", scope)
-    .eq("id", memoryId);
-  if (deleteError) throw new Error("Failed to delete shared memory");
-  const { error: auditError } = await supabase
-    .from("shared_memory_audit_events")
-    .insert({
-      workspace_id: scope,
-      memory_id: memoryId,
-      event_type: "memory_deleted",
-      actor_ref: actor.ref,
-      outcome: "success",
-    });
-  if (auditError) throw new Error("Memory deleted but deletion audit event could not be recorded");
-  return true;
+  const { data, error } = await supabase.rpc("delete_shared_memory_atomic", {
+    p_workspace_id: scope,
+    p_memory_id: memoryId,
+    p_actor_ref: actor.ref,
+  });
+  if (error) throw new Error("Failed to delete shared memory atomically");
+  return data === true;
 }
 
 export async function approveSharedMemoryProposal({ workspaceId, proposalId, actor }) {
@@ -223,14 +192,17 @@ export async function approveSharedMemoryProposal({ workspaceId, proposalId, act
   requireAdmin(actor);
   if (typeof proposalId !== "string" || !proposalId) throw new TypeError("proposalId is required");
   const supabase = await getSupabase();
-  const { data: proposal, error } = await supabase
+
+  // Read the proposal and current row to prepare encryption outside SQL.
+  // The RPC locks both rows and checks the expected version before any write.
+  const { data: proposal, error: proposalLookupError } = await supabase
     .from("shared_memory_proposals")
     .select("*")
     .eq("workspace_id", scope)
     .eq("id", proposalId)
     .eq("status", "pending")
     .maybeSingle();
-  if (error) throw new Error("Failed to retrieve shared memory proposal");
+  if (proposalLookupError) throw new Error("Failed to retrieve shared memory proposal");
   if (!proposal) return false;
 
   const { data: current, error: currentError } = await supabase
@@ -242,65 +214,34 @@ export async function approveSharedMemoryProposal({ workspaceId, proposalId, act
     .maybeSingle();
   if (currentError || !current) throw new Error("Shared memory proposal target is unavailable");
 
-  const nextVersion = current.current_version + 1;
   const proposedContent = decryptMemoryContent({
     content_cipher: proposal.proposed_content_cipher,
     iv: proposal.proposed_content_iv,
     auth_tag: proposal.proposed_content_auth_tag,
     enc_version: proposal.enc_version,
   }, { workspaceId: scope, memoryId: current.id, version: 1 });
+  const nextVersion = current.current_version + 1;
   const encrypted = encryptMemoryContent(proposedContent, {
     workspaceId: scope, memoryId: current.id, version: nextVersion,
   });
-  const { error: versionError } = await supabase
-    .from("shared_memory_versions")
-    .insert({
-      memory_id: current.id,
-      workspace_id: scope,
-      version: current.current_version,
-      category: current.category,
-      content_cipher: current.content_cipher,
-      iv: current.iv,
-      auth_tag: current.auth_tag,
-      enc_version: current.enc_version,
-      confidence: current.confidence,
-      importance: current.importance,
-      source_platform: current.source_platform,
-      source_conversation_id: current.source_conversation_id,
-      source_message_id: current.source_message_id,
-      source_actor_ref: current.source_actor_ref,
-      created_by_actor_ref: actor.ref,
-    });
-  if (versionError) throw new Error("Failed to preserve shared memory version");
 
-  const { error: updateError } = await supabase
-    .from("shared_memories")
-    .update({
-      category: proposal.category,
-      ...encrypted,
-      current_version: nextVersion,
-      confidence: proposal.confidence,
-      importance: proposal.importance,
-      source_platform: proposal.source_platform,
-      source_conversation_id: proposal.source_conversation_id,
-      source_message_id: proposal.source_message_id,
-      source_actor_ref: proposal.proposer_actor_ref,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("workspace_id", scope)
-    .eq("id", current.id);
-  if (updateError) throw new Error("Failed to apply shared memory update");
-
-  const { error: proposalError } = await supabase
-    .from("shared_memory_proposals")
-    .update({
-      status: "approved",
-      reviewer_actor_ref: actor.ref,
-      reviewed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("workspace_id", scope)
-    .eq("id", proposalId);
-  if (proposalError) throw new Error("Memory updated but proposal status could not be recorded");
-  return true;
+  const { data, error } = await supabase.rpc("approve_shared_memory_proposal_atomic", {
+    p_workspace_id: scope,
+    p_proposal_id: proposalId,
+    p_actor_ref: actor.ref,
+    p_expected_version: current.current_version,
+    p_category: proposal.category,
+    p_content_cipher: encrypted.content_cipher,
+    p_iv: encrypted.iv,
+    p_auth_tag: encrypted.auth_tag,
+    p_enc_version: encrypted.enc_version,
+    p_confidence: proposal.confidence,
+    p_importance: proposal.importance,
+    p_source_platform: proposal.source_platform,
+    p_source_conversation_id: proposal.source_conversation_id,
+    p_source_message_id: proposal.source_message_id,
+    p_source_actor_ref: proposal.proposer_actor_ref,
+  });
+  if (error) throw new Error("Failed to approve shared memory proposal atomically");
+  return data === true;
 }
