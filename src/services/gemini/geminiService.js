@@ -82,13 +82,15 @@ export function getGeminiResponseToolCalls(data) {
     }));
 }
 
-export async function generate({ contents, systemPrompt, model = null, tools = [], generationOptions = {}, signal = null, usageTracker = defaultUsageTracker }) {
+export async function generate({ contents, systemPrompt, model = null, tools = [], generationOptions = {}, signal = null, retryLimit: retryLimitOverride = null, usageTracker = defaultUsageTracker }) {
   const timeoutMsEnv = Number(process.env.GEMINI_TIMEOUT_MS);
   const timeoutMs = Number.isFinite(timeoutMsEnv) && timeoutMsEnv > 0 ? timeoutMsEnv : DEFAULT_TIMEOUT_MS;
   if (!Number.isFinite(timeoutMsEnv) || timeoutMsEnv <= 0) logger.info(`timeoutMs is invalid; defaulting to ${timeoutMs}`);
 
   const retryLimitEnv = Number(process.env.GEMINI_RETRY_LIMIT);
-  const retryLimit = Number.isFinite(retryLimitEnv) && retryLimitEnv > 0 ? retryLimitEnv : DEFAULT_RETRY_LIMIT;
+  const retryLimit = Number.isInteger(retryLimitOverride) && retryLimitOverride >= 0
+    ? Math.min(retryLimitOverride, DEFAULT_RETRY_LIMIT)
+    : (Number.isFinite(retryLimitEnv) && retryLimitEnv > 0 ? retryLimitEnv : DEFAULT_RETRY_LIMIT);
   const modelName = model || process.env.GEMINI_MODEL || DEFAULT_MODEL;
   const modelCandidates = [modelName, ...getRetryModelNames().slice(0, retryLimit)];
 
