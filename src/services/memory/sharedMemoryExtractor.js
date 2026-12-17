@@ -13,6 +13,21 @@ Use at most 5 candidates. Evidence must be copied verbatim from the input. If no
 
 const normalizeContent = value => value.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
 
+async function generateWithTimeout(provider, messages, timeoutMs = 15000) {
+  let timer;
+  try {
+    return await Promise.race([
+      provider.generate({ messages }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error("Memory extraction timed out"), { code: "MEMORY_EXTRACTION_TIMEOUT" })), timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function extractSharedMemories({
   provider,
   workspaceId,
@@ -33,12 +48,10 @@ export async function extractSharedMemories({
     throw new TypeError("Trusted source platform and messageId are required");
   }
 
-  const response = await provider.generate({
-    messages: [
-      { role: "system", content: [createTextPart(EXTRACTION_SYSTEM_PROMPT)] },
-      { role: "user", content: [createTextPart(JSON.stringify({ userText }))] },
-    ],
-  });
+  const response = await generateWithTimeout(provider, [
+    { role: "system", content: [createTextPart(EXTRACTION_SYSTEM_PROMPT)] },
+    { role: "user", content: [createTextPart(JSON.stringify({ userText }))] },
+  ]);
   const candidates = parseMemoryExtractionResponse(response?.content || "");
   if (candidates.length === 0) return { outcome: "completed", reason: "no_candidates", created: 0, proposed: 0, ignored: 0 };
 
