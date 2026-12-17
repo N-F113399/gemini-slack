@@ -6,6 +6,7 @@ export const MEMORY_EXTRACTION_MIN_IMPORTANCE = 3;
 const DISALLOWED_PATTERNS = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
   /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)\s*[:=]\s*\S+/i,
+  /\b(?:password|passcode|secret|access token|api key)\b/i,
   /\bgh[pousr]_[A-Za-z0-9]{20,}\b/,
   /\bsk-[A-Za-z0-9_-]{20,}\b/,
   /\b\d{3}-\d{2}-\d{4}\b/,
