@@ -19,7 +19,7 @@ export function normalizeSlackEvent(event = {}, { workspaceId } = {}) {
     },
     message: {
       id: event.ts || null,
-      text: typeof event.text === "string" ? event.text.replace(/<@[^>]+>\\s*/, "") : "",
+      text: typeof event.text === "string" ? event.text.replace(/<@[^>]+>\s*/, "") : "",
       attachments: files.map(file => ({
         id: file.id,
         name: file.name || null,
