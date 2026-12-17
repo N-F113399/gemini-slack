@@ -2,6 +2,8 @@ const DEFAULT_MAX_QUEUE_SIZE = 100;
 const DEFAULT_MAX_CONCURRENCY = 1;
 const DEFAULT_WORKSPACE_WINDOW_MS = 60_000;
 const DEFAULT_MAX_JOBS_PER_WORKSPACE = 10;
+const DEDUPE_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_DEDUPE_KEYS = 10_000;
 
 export function createMemoryExtractionQueue({
   processor,
@@ -16,11 +18,11 @@ export function createMemoryExtractionQueue({
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 2) throw new TypeError("concurrency must be 1 or 2");
 
   const pending = [];
-  const seen = new Set();
+  const seen = new Map();
   const workspaceJobs = new Map();
   let active = 0;
 
-  function pump() {
+  function nowOrCurrent() { return Date.now(); }\n\n  function pump() {
     while (active < concurrency && pending.length > 0) {
       const job = pending.shift();
       active += 1;
@@ -45,6 +47,10 @@ export function createMemoryExtractionQueue({
         || typeof job.messageId !== "string" || !job.messageId
         || typeof job.platform !== "string" || !job.platform) return { accepted: false, reason: "invalid_scope" };
       const key = `${job.platform}:${job.workspaceId}:${job.messageId}`;
+      for (const [seenKey, timestamp] of seen) {
+        if (nowOrCurrent() - timestamp >= DEDUPE_TTL_MS) seen.delete(seenKey);
+        else break;
+      }
       if (seen.has(key)) return { accepted: false, reason: "duplicate" };
       if (pending.length + active >= maxQueueSize) return { accepted: false, reason: "queue_full" };
 
@@ -55,13 +61,13 @@ export function createMemoryExtractionQueue({
 
       recent.push(now);
       workspaceJobs.set(job.workspaceId, recent);
-      seen.add(key);
+      seen.set(key, now);\n      while (seen.size > MAX_DEDUPE_KEYS) seen.delete(seen.keys().next().value);
       pending.push({ ...job });
       pump();
       return { accepted: true };
     },
     getStats() {
-      return Object.freeze({ pending: pending.length, active, deduplicated: seen.size });
+      return Object.freeze({ pending: pending.length, active, dedupeEntries: seen.size });
     },
   });
 }
