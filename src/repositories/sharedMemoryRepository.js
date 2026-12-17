@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { encryptMemoryContent, decryptMemoryContent } from "../services/memory/memoryCrypto.js";
 import { validateMemoryCandidate } from "../services/memory/memoryPolicy.js";
 
