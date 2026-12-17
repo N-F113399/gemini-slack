@@ -9,6 +9,8 @@ const DISALLOWED_PATTERNS = [
   /\bgh[pousr]_[A-Za-z0-9]{20,}\b/,
   /\bsk-[A-Za-z0-9_-]{20,}\b/,
   /\b\d{3}-\d{2}-\d{4}\b/,
+  /\b(?:diagnosed with|medical condition|health condition|sexual orientation|religious belief|biometric data)\b/i,
+  /(?:病気|診断|服薬|治療中|性的指向|信仰|宗教|生体情報)/,
 ];
 
 const TRANSIENT_OR_UNCERTAIN_PATTERNS = [
