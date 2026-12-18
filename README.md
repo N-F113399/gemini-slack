@@ -10,6 +10,7 @@ In addition to normal mention-based questions, it handles conversation context, 
 - Ask the assistant questions from Slack mentions
 - AI provider registry with Gemini as the default implementation
 - Optional MCP client integration for allowlisted read-only tools (GitHub and Context7 profiles)
+- Optional workspace-scoped shared memory extraction and lexical retrieval (disabled by default; requires verified user eligibility)
 - Thread-scoped conversation context
 - Recent messages + Conversation Summary
 - Gemini API retry / model fallback
@@ -170,6 +171,7 @@ The primary persistent data store is Supabase PostgreSQL.
 - `public.slack_messages` - Conversation history
 - `public.conversation_summaries` - Conversation Summary
 - `public.usage_events` - AI Provider usage information
+- `public.shared_memories` / related tables - encrypted workspace-shared memories and review history
 
 Conversation data is stored encrypted. Usage Events generally do not store generated or searched content; they record operational metadata such as Provider, token/credit usage, latency, and errors.
 
@@ -191,6 +193,7 @@ docs/       Technical documentation covering Architecture, development, operatio
 - [`docs/github-mcp-server.md`](docs/github-mcp-server.md)
 - [`docs/context7-mcp-server.md`](docs/context7-mcp-server.md)
 - [`docs/shared-memory-extraction.md`](docs/shared-memory-extraction.md)
+- [`docs/shared-memory-retrieval.md`](docs/shared-memory-retrieval.md)
 
 ## Roadmap
 

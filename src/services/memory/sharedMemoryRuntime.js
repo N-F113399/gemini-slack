@@ -1,6 +1,7 @@
 import logger from "../../utils/logger.js";
 import { extractSharedMemories } from "./sharedMemoryExtractor.js";
 import { createMemoryExtractionQueue } from "./memoryExtractionQueue.js";
+import { retrieveSharedMemoryContext } from "./sharedMemoryRetrieval.js";
 
 const queue = createMemoryExtractionQueue({
   concurrency: 1,
@@ -60,6 +61,26 @@ export function enqueueSharedMemoryExtraction({ request, provider, userText }) {
       actorRef: `${platform}:${actorId}`,
     },
   });
+}
+
+export async function getSharedMemoryContext({ request, queryText }) {
+  if (process.env.SHARED_MEMORY_RETRIEVAL_ENABLED !== "true") {
+    return { memories: [], context: "", outcome: "disabled" };
+  }
+  if (request?.memoryEligibility?.checked !== true
+    || request?.memoryEligibility?.allowed !== true) {
+    return { memories: [], context: "", outcome: "eligibility_unverified" };
+  }
+  const workspaceId = request?.workspace?.id;
+  if (typeof workspaceId !== "string" || !workspaceId.trim()) {
+    return { memories: [], context: "", outcome: "missing_workspace" };
+  }
+  try {
+    return await retrieveSharedMemoryContext({ workspaceId, queryText });
+  } catch (error) {
+    logger.warn(`Shared memory retrieval skipped: category=${error?.name === "AbortError" ? "timeout" : "retrieval_error"}`);
+    return { memories: [], context: "", outcome: "error" };
+  }
 }
 
 export function getSharedMemoryExtractionQueueStats() {

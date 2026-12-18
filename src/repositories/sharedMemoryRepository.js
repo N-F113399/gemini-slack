@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { encryptMemoryContent, decryptMemoryContent } from "../services/memory/memoryCrypto.js";
 import { validateMemoryCandidate } from "../services/memory/memoryPolicy.js";
+import { createMemorySearchDigests } from "../services/memory/memorySearchIndex.js";
 
 let supabasePromise;
 
@@ -76,6 +77,7 @@ export async function createSharedMemory({ workspaceId, candidate, source }) {
     source_message_id: source.messageId || null,
     source_actor_ref: source.actorRef || null,
     status: "active",
+    search_tokens: createMemorySearchDigests(candidate.content),
   };
   const { data, error } = await supabase
     .from("shared_memories")
@@ -122,6 +124,46 @@ export async function listSharedMemories({ workspaceId, limit = 50, offset = 0 }
     .range(offset, offset + limit - 1);
   if (error) throw new Error("Failed to list shared memories");
   return (data || []).map(toPublicMemory);
+}
+
+export async function searchSharedMemories({ workspaceId, tokenDigests, limit = 100, signal } = {}) {
+  const scope = requireWorkspaceId(workspaceId);
+  if (!Array.isArray(tokenDigests) || tokenDigests.length === 0 || tokenDigests.length > 64
+    || tokenDigests.some(token => typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))) {
+    throw new TypeError("A bounded list of memory search digests is required");
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new TypeError("limit must be between 1 and 100");
+  }
+  const supabase = await getSupabase();
+  let query = supabase
+    .from("shared_memories")
+    .select("*")
+    .eq("workspace_id", scope)
+    .eq("status", "active")
+    .overlaps("search_tokens", tokenDigests)
+    .order("updated_at", { ascending: false })
+    .limit(limit);
+  if (signal && typeof query.abortSignal === "function") query = query.abortSignal(signal);
+  const { data, error } = await query;
+  if (error) throw new Error("Failed to search shared memories");
+  const rows = data || [];
+  if (rows.length > 0) return rows.map(toPublicMemory);
+
+  // Legacy records created before the search-index migration have an empty
+  // search_tokens array. Only scan a bounded recent window within this workspace.
+  let fallback = supabase
+    .from("shared_memories")
+    .select("*")
+    .eq("workspace_id", scope)
+    .eq("status", "active")
+    .eq("search_tokens", "{}")
+    .order("updated_at", { ascending: false })
+    .limit(limit);
+  if (signal && typeof fallback.abortSignal === "function") fallback = fallback.abortSignal(signal);
+  const { data: legacyRows, error: fallbackError } = await fallback;
+  if (fallbackError) throw new Error("Failed to retrieve legacy shared memories");
+  return (legacyRows || []).map(toPublicMemory);
 }
 
 export async function proposeSharedMemoryUpdate({ workspaceId, memoryId, candidate, source }) {
@@ -241,6 +283,7 @@ export async function approveSharedMemoryProposal({ workspaceId, proposalId, act
     p_source_conversation_id: proposal.source_conversation_id,
     p_source_message_id: proposal.source_message_id,
     p_source_actor_ref: proposal.proposer_actor_ref,
+    p_search_tokens: createMemorySearchDigests(proposedContent),
   });
   if (error) throw new Error("Failed to approve shared memory proposal atomically");
   return data === true;
