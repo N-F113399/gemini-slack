@@ -68,3 +68,30 @@ export async function getSlackUserInfo(userId, options = {}) {
   if (typeof userId !== "string" || !userId.trim()) throw new TypeError("userId is required");
   return callSlackApi("users.info", { user: userId }, options);
 }
+
+export async function sendSlackCommandResponse(responseUrl, text, { fetchImpl = fetch } = {}) {
+  let target;
+  try { target = new URL(responseUrl); } catch { throw new TypeError("A valid Slack response_url is required"); }
+  if (target.protocol !== "https:" || target.hostname !== "hooks.slack.com"
+    || target.username || target.password || target.port) {
+    throw new TypeError("Untrusted Slack response_url");
+  }
+  const controller = new AbortController();
+  const timeoutMs = 5_000;
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(target.toString(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ response_type: "ephemeral", replace_original: true, text }),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error("Slack command response delivery failed");
+    return true;
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("Slack command response timed out");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
