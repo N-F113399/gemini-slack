@@ -117,7 +117,7 @@ test("Slack slash command follow-up only posts to the Slack response host", asyn
     response_type: "ephemeral", replace_original: true, text: "Completed",
   });
   await assert.rejects(
-    () => (await import("../src/services/slackService.js")).sendSlackCommandResponse(
+    async () => (await import("../src/services/slackService.js")).sendSlackCommandResponse(
       "https://evil.example/commands/test", "No",
     ),
     /Untrusted Slack response_url/,
