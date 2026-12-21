@@ -9,25 +9,29 @@ const queue = createMemoryExtractionQueue({
   maxQueueSize: 100,
   maxJobsPerWorkspace: 10,
   logger,
-  processor: job => extractSharedMemories({
-    provider: job.provider,
-    workspaceId: job.workspaceId,
-    userText: job.userText,
-    source: job.source,
-    minConfidence: job.minConfidence,
-    minImportance: job.minImportance,
-  }),
+  processor: async job => {
+    if (!await isSharedMemoryEligible({
+      workspaceId: job.workspaceId,
+      platform: job.source?.platform,
+      actorRef: job.source?.actorRef,
+    })) return { accepted: false, reason: "governance_not_eligible" };
+
+    return extractSharedMemories({
+      provider: job.provider,
+      workspaceId: job.workspaceId,
+      userText: job.userText,
+      source: job.source,
+      minConfidence: job.minConfidence,
+      minImportance: job.minImportance,
+    });
+  },
 });
 
-export function enqueueSharedMemoryExtraction({ request, provider, userText }) {
+export async function enqueueSharedMemoryExtraction({ request, provider, userText }) {
   if (process.env.SHARED_MEMORY_EXTRACTION_ENABLED !== "true") {
     return { accepted: false, reason: "disabled" };
   }
-
-  // Until F-4 implements a trusted per-user opt-out lookup, no production request
-  // can satisfy this gate. Never trust a flag supplied by message text or model output.
-  if (request?.memoryEligibility?.checked !== true
-    || request?.memoryEligibility?.allowed !== true) {
+  if (request?.memoryEligibility?.checked !== true || request?.memoryEligibility?.allowed !== true) {
     return { accepted: false, reason: "eligibility_unverified" };
   }
 
@@ -39,7 +43,12 @@ export function enqueueSharedMemoryExtraction({ request, provider, userText }) {
     return { accepted: false, reason: "missing_trusted_context" };
   }
 
-  const platform = request?.metadata?.platform;\n  const actorRef = `${platform}:${actorId}`;\n  if (!await isSharedMemoryEligible({ workspaceId, platform, actorRef })) {\n    return { accepted: false, reason: "governance_not_eligible" };\n  }\n\n  return queue.enqueue({
+  const actorRef = `${platform}:${actorId}`;
+  if (!await isSharedMemoryEligible({ workspaceId, platform, actorRef })) {
+    return { accepted: false, reason: "governance_not_eligible" };
+  }
+
+  return queue.enqueue({
     workspaceId,
     messageId,
     platform,
@@ -68,15 +77,19 @@ export async function getSharedMemoryContext({ request, queryText }) {
   if (process.env.SHARED_MEMORY_RETRIEVAL_ENABLED !== "true") {
     return { memories: [], context: "", outcome: "disabled" };
   }
-  if (request?.memoryEligibility?.checked !== true
-    || request?.memoryEligibility?.allowed !== true) {
+  if (request?.memoryEligibility?.checked !== true || request?.memoryEligibility?.allowed !== true) {
     return { memories: [], context: "", outcome: "eligibility_unverified" };
   }
   const workspaceId = request?.workspace?.id;
-  if (typeof workspaceId !== "string" || !workspaceId.trim()) {
-    return { memories: [], context: "", outcome: "missing_workspace" };
+  const platform = request?.metadata?.platform;
+  const actorId = request?.actor?.id;
+  if (typeof workspaceId !== "string" || !workspaceId.trim() || !platform || !actorId) {
+    return { memories: [], context: "", outcome: "missing_trusted_context" };
   }
   try {
+    if (!await isSharedMemoryEligible({ workspaceId, platform, actorRef: `${platform}:${actorId}` })) {
+      return { memories: [], context: "", outcome: "governance_not_eligible" };
+    }
     return await retrieveSharedMemoryContext({ workspaceId, queryText });
   } catch (error) {
     logger.warn(`Shared memory retrieval skipped: category=${error?.name === "AbortError" ? "timeout" : "retrieval_error"}`);
