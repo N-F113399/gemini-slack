@@ -80,7 +80,7 @@ $$;
 create or replace function public.claim_shared_memory_notice_atomic(
   p_workspace_id text, p_platform text, p_actor_ref text, p_notice_version integer
 ) returns boolean language plpgsql set search_path = '' as $
-declare v_claimed boolean;
+declare v_count integer;
 begin
   insert into public.shared_memory_user_preferences (
     workspace_id, platform, actor_ref, updated_at
@@ -94,8 +94,8 @@ begin
     and actor_ref = p_actor_ref
     and (notice_version < p_notice_version or notice_delivered_at is null)
     and (notice_claimed_at is null or notice_claimed_at < now() - interval '1 minute');
-  get diagnostics v_claimed = row_count;
-  return v_claimed;
+  get diagnostics v_count = row_count;
+  return v_count > 0;
 end;
 $;
 
