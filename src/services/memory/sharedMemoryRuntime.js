@@ -2,6 +2,7 @@ import logger from "../../utils/logger.js";
 import { extractSharedMemories } from "./sharedMemoryExtractor.js";
 import { createMemoryExtractionQueue } from "./memoryExtractionQueue.js";
 import { retrieveSharedMemoryContext } from "./sharedMemoryRetrieval.js";
+import { isSharedMemoryEligible } from "./sharedMemoryGovernance.js";
 
 const queue = createMemoryExtractionQueue({
   concurrency: 1,
@@ -38,7 +39,7 @@ export function enqueueSharedMemoryExtraction({ request, provider, userText }) {
     return { accepted: false, reason: "missing_trusted_context" };
   }
 
-  return queue.enqueue({
+  const platform = request?.metadata?.platform;\n  const actorRef = `${platform}:${actorId}`;\n  if (!await isSharedMemoryEligible({ workspaceId, platform, actorRef })) {\n    return { accepted: false, reason: "governance_not_eligible" };\n  }\n\n  return queue.enqueue({
     workspaceId,
     messageId,
     platform,
@@ -58,7 +59,7 @@ export function enqueueSharedMemoryExtraction({ request, provider, userText }) {
       platform,
       conversationId: request?.conversation?.id || null,
       messageId,
-      actorRef: `${platform}:${actorId}`,
+      actorRef,
     },
   });
 }
