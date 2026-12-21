@@ -1,4 +1,4 @@
-import { getSlackUserInfo } from "./slackService.js";
+import { getSlackUserInfo } from "../slackService.js";
 
 export async function verifySlackWorkspaceAdmin({ userId, teamId, fetchImpl }) {
   if (typeof userId !== "string" || !userId.trim()
