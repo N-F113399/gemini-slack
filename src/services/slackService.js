@@ -22,7 +22,7 @@ export async function sendSlackMessage(channel, thread_ts, text, { fetchImpl = f
     const response = await fetchImpl(`${SLACK_API_URL}/chat.postMessage`, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
+        "Content-Type": "application/json; charset=utf-8",
         Authorization: `Bearer ${process.env.SLACK_BOT_TOKEN}`,
       },
       body: JSON.stringify({
