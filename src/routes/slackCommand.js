@@ -7,7 +7,7 @@ const router = express.Router();
 
 router.post("/", async (req, res) => {
   const commandText = String(req.body?.text || "").trim();
-  if (/^(?:\\/gemini\\s+)?memory(?:\\s|$)/i.test(commandText)) {
+  if (/^memory(?:\s|$)/i.test(commandText)) {
     res.status(200).json({ response_type: "ephemeral", text: "共有メモリの操作を処理しています。" });
     handleSlackCommand(req.body || {})
       .then(result => sendSlackCommandResponse(req.body?.response_url, result.responseText || "共有メモリの操作が完了しました。"))
