@@ -10,12 +10,13 @@ In addition to normal mention-based questions, it handles conversation context, 
 - Ask the assistant questions from Slack mentions
 - AI provider registry with Gemini as the default implementation
 - Optional MCP client integration for allowlisted read-only tools (GitHub and Context7 profiles)
-- Optional workspace-scoped shared memory extraction and lexical retrieval (disabled by default; requires verified user eligibility)
+- Optional workspace-scoped shared memory extraction and lexical retrieval (disabled by default; requires workspace admin enablement, private user notice, and per-user opt-in)
 - Thread-scoped conversation context
 - Recent messages + Conversation Summary
 - Gemini API retry / model fallback
 
 ### Slack operations
+- Shared memory controls: `/gemini memory status`, `off`, `on`, and `list`; workspace-admin controls for enable/disable and proposal review
 Message Shortcuts can transform existing answers.
 
 - `detail` - Expand the answer
@@ -153,6 +154,10 @@ USAGE_RETENTION_INTERVAL_MS=86400000
 # URL HTML text extraction limits (characters)
 MAX_URL_HTML_TEXT_LENGTH=30000
 MAX_TOTAL_URL_HTML_TEXT_LENGTH=50000
+
+# Shared memory global kill switches (both disabled by default)
+SHARED_MEMORY_EXTRACTION_ENABLED=false
+SHARED_MEMORY_RETRIEVAL_ENABLED=false
 ```
 
 Do not commit `.env` to Git.
@@ -194,6 +199,7 @@ docs/       Technical documentation covering Architecture, development, operatio
 - [`docs/context7-mcp-server.md`](docs/context7-mcp-server.md)
 - [`docs/shared-memory-extraction.md`](docs/shared-memory-extraction.md)
 - [`docs/shared-memory-retrieval.md`](docs/shared-memory-retrieval.md)
+- [`docs/shared-memory-governance.md`](docs/shared-memory-governance.md)
 
 ## Roadmap
 
