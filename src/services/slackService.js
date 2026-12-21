@@ -9,7 +9,7 @@ function getTimeoutMs() {
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_TIMEOUT_MS;
 }
 
-async function callSlackApi(method, payload, { fetchImpl = fetch } = {}) {
+async function callSlackApi(method, payload, { fetchImpl = fetch, allowErrorResponse = false } = {}) {
   const controller = new AbortController();
   const timeoutMs = getTimeoutMs();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -24,7 +24,7 @@ async function callSlackApi(method, payload, { fetchImpl = fetch } = {}) {
       signal: controller.signal,
     });
     const data = await response.json();
-    if (!data?.ok) throw new Error(`Slack API request failed: ${data?.error || "unknown_error"}`);
+    if (!data?.ok && !allowErrorResponse) throw new Error(`Slack API request failed: ${data?.error || "unknown_error"}`);
     return data;
   } catch (error) {
     if (error?.name === "AbortError") throw new Error(`Slack API request timed out after ${timeoutMs}ms`);
@@ -41,7 +41,8 @@ export async function sendSlackMessage(channel, thread_ts, text, { fetchImpl = f
   try {
     const data = await callSlackApi("chat.postMessage", {
       channel, ...(thread_ts ? { thread_ts } : {}), text,
-    }, { fetchImpl });
+    }, { fetchImpl, allowErrorResponse: true });
+    if (!data?.ok) logger.error(`Slack API error: ${data?.error || "unknown_error"} (channel=${channel}, textLength=${payloadLength}, textBytes=${payloadBytes})`);
     const warnings = Array.isArray(data?.response_metadata?.warnings) ? data.response_metadata.warnings : [];
     if (warnings.length > 0) {
       logger.warn(`Slack API returned message warnings: ${JSON.stringify(warnings)} (channel=${channel}, threadTs=${thread_ts || "none"}, textLength=${payloadLength}, textBytes=${payloadBytes})`);
@@ -49,7 +50,7 @@ export async function sendSlackMessage(channel, thread_ts, text, { fetchImpl = f
     if (warnings.some(warning => String(warning).toLowerCase().includes("truncat"))) {
       logger.warn(`Slack may have truncated the message (channel=${channel}, threadTs=${thread_ts || "none"}, textLength=${payloadLength}, textBytes=${payloadBytes})`);
     }
-    logger.info(`Slack message send completed: ok=true, channel=${channel}, threadTs=${thread_ts || "none"}, textLength=${payloadLength}, textBytes=${payloadBytes}`);
+    logger.info(`Slack message send completed: ok=${Boolean(data?.ok)}, channel=${channel}, threadTs=${thread_ts || "none"}, textLength=${payloadLength}, textBytes=${payloadBytes}`);
     return data;
   } catch (error) {
     logger.error(`Slack message send failed: channel=${channel}, category=${error?.name === "AbortError" ? "timeout" : "api_error"}`);
