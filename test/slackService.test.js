@@ -85,12 +85,19 @@ test("Slack ephemeral messages use UTF-8 JSON and remain private to the target u
 });
 
 test("Slack user info uses the users.info API", async () => {
-  const result = await getSlackUserInfo("U123", {
+  const originalToken = process.env.SLACK_BOT_TOKEN;
+  process.env.SLACK_BOT_TOKEN = "test-token";
+  try {
+    const result = await getSlackUserInfo("U123", {
     fetchImpl: async (url, options) => {
       assert.equal(url, "https://slack.com/api/users.info");
       assert.equal(options.headers.Authorization, "Bearer test-token");
       return { json: async () => ({ ok: true, user: { id: "U123" } }) };
     },
   });
-  assert.equal(result.user.id, "U123");
+    assert.equal(result.user.id, "U123");
+  } finally {
+    if (originalToken === undefined) delete process.env.SLACK_BOT_TOKEN;
+    else process.env.SLACK_BOT_TOKEN = originalToken;
+  }
 });
