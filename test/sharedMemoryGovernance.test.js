@@ -51,3 +51,13 @@ test("Slack admin verification fails closed when users.info fails", async () => 
   });
   assert.equal(result.authorized, false);
 });
+
+test("Slack admin verification rejects Slack Connect stranger accounts", async () => {
+  const result = await verifySlackWorkspaceAdmin({
+    userId: "U123",
+    teamId: "T123",
+    fetchImpl: createFetch({ id: "U123", team_id: "T123", is_admin: true, is_stranger: true }),
+  });
+  assert.equal(result.authorized, false);
+  assert.equal(result.reason, "ineligible_account");
+});
