@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { sendSlackMessage } from "../src/services/slackService.js";
 
-test("sendSlackMessage passes Slack auth and message payload", async () => {
+test("sendSlackMessage passes Slack auth, UTF-8 JSON charset, and message payload", async () => {
   const originalToken = process.env.SLACK_BOT_TOKEN;
   process.env.SLACK_BOT_TOKEN = "test-token";
 
   let received;
   try {
-    const result = await sendSlackMessage("C123", "123.456", "hello", {
+    const result = await sendSlackMessage("C123", "123.456", "こんにちは", {
       fetchImpl: async (url, options) => {
         received = { url, options };
         return {
@@ -22,10 +22,11 @@ test("sendSlackMessage passes Slack auth and message payload", async () => {
     assert.deepEqual(result, { ok: true, ts: "999.1" });
     assert.equal(received.url, "https://slack.com/api/chat.postMessage");
     assert.equal(received.options.headers.Authorization, "Bearer test-token");
+    assert.equal(received.options.headers["Content-Type"], "application/json; charset=utf-8");
     assert.deepEqual(JSON.parse(received.options.body), {
       channel: "C123",
       thread_ts: "123.456",
-      text: "hello",
+      text: "こんにちは",
     });
     assert.ok(received.options.signal instanceof AbortSignal);
   } finally {
