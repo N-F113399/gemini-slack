@@ -60,7 +60,7 @@ export async function extractSharedMemories({
   const candidates = parseMemoryExtractionResponse(response?.content || "");
   if (candidates.length === 0) return { outcome: "completed", reason: "no_candidates", created: 0, proposed: 0, ignored: 0 };
 
-  if (!await isEligible()) return { outcome: "skipped", reason: "governance_not_eligible", created: 0, proposed: 0, ignored: candidates.length };\n\n  if (!await isEligible()) return { outcome: "skipped", reason: "governance_not_eligible", created: 0, proposed: 0, ignored: candidates.length };
+  if (!await isEligible()) return { outcome: "skipped", reason: "governance_not_eligible", created: 0, proposed: 0, ignored: candidates.length };
 
   const existing = await repository.listSharedMemories({ workspaceId, limit: 100, offset: 0 });
   const byKey = new Map(existing.map(memory => [memory.memoryKey, memory]));
