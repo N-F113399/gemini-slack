@@ -101,3 +101,25 @@ test("Slack user info uses the users.info API", async () => {
     else process.env.SLACK_BOT_TOKEN = originalToken;
   }
 });
+
+test("Slack slash command follow-up only posts to the Slack response host", async () => {
+  let received;
+  await (await import("../src/services/slackService.js")).sendSlackCommandResponse(
+    "https://hooks.slack.com/commands/test",
+    "Completed",
+    { fetchImpl: async (url, options) => {
+      received = { url, options };
+      return { ok: true };
+    } },
+  );
+  assert.equal(received.url, "https://hooks.slack.com/commands/test");
+  assert.deepEqual(JSON.parse(received.options.body), {
+    response_type: "ephemeral", replace_original: true, text: "Completed",
+  });
+  await assert.rejects(
+    () => (await import("../src/services/slackService.js")).sendSlackCommandResponse(
+      "https://evil.example/commands/test", "No",
+    ),
+    /Untrusted Slack response_url/,
+  );
+});
