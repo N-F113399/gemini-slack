@@ -40,6 +40,7 @@ export async function extractSharedMemories({
   repository = { listSharedMemories, createSharedMemory, proposeSharedMemoryUpdate },
   minConfidence,
   minImportance,
+  isEligible = async () => true,
 }) {
   if (!provider || typeof provider.generate !== "function") throw new TypeError("A configured AI provider is required");
   if (typeof workspaceId !== "string" || !workspaceId.trim()) throw new TypeError("A verified workspaceId is required");
@@ -59,11 +60,14 @@ export async function extractSharedMemories({
   const candidates = parseMemoryExtractionResponse(response?.content || "");
   if (candidates.length === 0) return { outcome: "completed", reason: "no_candidates", created: 0, proposed: 0, ignored: 0 };
 
-  if (!await isEligible()) return { outcome: "skipped", reason: "governance_not_eligible", created: 0, proposed: 0, ignored: candidates.length };\n\n  const existing = await repository.listSharedMemories({ workspaceId, limit: 100, offset: 0 });
+  if (!await isEligible()) return { outcome: "skipped", reason: "governance_not_eligible", created: 0, proposed: 0, ignored: candidates.length };\n\n  if (!await isEligible()) return { outcome: "skipped", reason: "governance_not_eligible", created: 0, proposed: 0, ignored: candidates.length };
+
+  const existing = await repository.listSharedMemories({ workspaceId, limit: 100, offset: 0 });
   const byKey = new Map(existing.map(memory => [memory.memoryKey, memory]));
   const counts = { created: 0, proposed: 0, ignored: 0 };
 
   for (const candidate of candidates) {
+    if (!await isEligible()) return { outcome: "stopped", reason: "governance_not_eligible", ...counts };
     const policy = evaluateMemoryExtractionCandidate(candidate, userText, { minConfidence, minImportance });
     if (!policy.eligible) {
       counts.ignored += 1;
