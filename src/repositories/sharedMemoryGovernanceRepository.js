@@ -106,3 +106,25 @@ export async function rejectSharedMemoryProposal({ workspaceId, proposalId, acto
   if (error) throw new Error("Failed to reject shared memory proposal");
   return data === true;
 }
+
+export async function claimSharedMemoryNotice({ workspaceId, platform, actorRef, noticeVersion }) {
+  const supabase = await getSupabase();
+  const { data, error } = await supabase.rpc("claim_shared_memory_notice_atomic", {
+    p_workspace_id: required(workspaceId, "workspaceId"),
+    p_platform: required(platform, "platform"),
+    p_actor_ref: required(actorRef, "actorRef"),
+    p_notice_version: noticeVersion,
+  });
+  if (error) throw new Error("Failed to claim shared memory notice");
+  return data === true;
+}
+
+export async function releaseSharedMemoryNoticeClaim({ workspaceId, platform, actorRef }) {
+  const supabase = await getSupabase();
+  const { error } = await supabase.rpc("release_shared_memory_notice_claim_atomic", {
+    p_workspace_id: required(workspaceId, "workspaceId"),
+    p_platform: required(platform, "platform"),
+    p_actor_ref: required(actorRef, "actorRef"),
+  });
+  if (error) throw new Error("Failed to release shared memory notice claim");
+}
