@@ -11,6 +11,15 @@ export const SHARED_MEMORY_NOTICE_TEXT = [
   "利用停止しても、すでに保存された情報は削除されません。削除や既存情報の変更承認はワークスペース管理者に依頼してください。",
 ].join("\n");
 
+export async function isSharedMemoryEligible({ workspaceId, platform, actorRef }) {
+  if (process.env.SHARED_MEMORY_EXTRACTION_ENABLED !== "true"
+    && process.env.SHARED_MEMORY_RETRIEVAL_ENABLED !== "true") return false;
+  try {
+    const state = await getSharedMemoryGovernanceState({ workspaceId, platform, actorRef });
+    return state.workspaceEnabled && state.noticeDelivered && !state.optedOut;
+  } catch { return false; }
+}
+
 export async function prepareSlackMemoryEligibility({ teamId, userId, channelId, fetchImpl }) {
   if (!teamId || !userId || !channelId) {
     return { checked: false, allowed: false, reason: "missing_trusted_identity" };
