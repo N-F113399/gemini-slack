@@ -14,7 +14,7 @@ export async function verifySlackWorkspaceAdmin({ userId, teamId, fetchImpl }) {
     }
     const enterprise = user.enterprise_user || {};
     if (user.deleted === true || user.is_bot === true
-      || user.is_restricted === true || user.is_ultra_restricted === true
+      || user.is_restricted === true || user.is_ultra_restricted === true || user.is_stranger === true
       || enterprise.is_guest === true || enterprise.is_restricted === true) {
       return { authorized: false, reason: "ineligible_account" };
     }
