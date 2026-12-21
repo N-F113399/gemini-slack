@@ -12,6 +12,10 @@ router.post("/", async (req, res) => {
       return res.status(200).send("Unsupported command. Use /gemini summarize for conversation-level actions.");
     }
 
+    if (typeof result.responseText === "string") {
+      return res.status(200).json({ response_type: "ephemeral", text: result.responseText });
+    }
+
     if (result.executed) {
       return res.status(200).send("");
     }
