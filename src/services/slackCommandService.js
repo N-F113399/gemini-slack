@@ -3,6 +3,7 @@ import { getLatestReplies, saveMessage } from "./messageStore.js";
 import { createConfiguredAiProvider } from "./ai/aiProviderRegistry.js";
 import { createAiMessages } from "./ai/aiMessageBuilder.js";
 import { sendSlackMessage } from "./slackService.js";
+import { handleSharedMemoryCommand } from "./memory/sharedMemoryCommandService.js";
 
 const COMMANDS = new Set([
   "detail",
@@ -11,6 +12,7 @@ const COMMANDS = new Set([
   "translate",
   "regenerate",
   "rewrite",
+  "memory",
 ]);
 
 const STYLE_INSTRUCTIONS = {
@@ -78,6 +80,10 @@ export async function handleSlackCommand(commandPayload) {
 
   if (!command) {
     return { command: null, args, supported: false };
+  }
+
+  if (command === "memory") {
+    return handleSharedMemoryCommand(commandPayload, args);
   }
 
   if (command === "detail" || command === "concise") {

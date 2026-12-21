@@ -1,15 +1,29 @@
 import express from "express";
 import logger from "../utils/logger.js";
 import { handleSlackCommand } from "../services/slackCommandService.js";
+import { sendSlackCommandResponse } from "../services/slackService.js";
 
 const router = express.Router();
 
 router.post("/", async (req, res) => {
+  const commandText = String(req.body?.text || "").trim();
+  if (/^memory(?:\s|$)/i.test(commandText)) {
+    res.status(200).json({ response_type: "ephemeral", text: "共有メモリの操作を処理しています。" });
+    handleSlackCommand(req.body || {})
+      .then(result => sendSlackCommandResponse(req.body?.response_url, result.responseText || "共有メモリの操作が完了しました。"))
+      .catch(err => logger.warn(`Shared memory slash command failed: category=${err?.name || "error"}`));
+    return;
+  }
+
   try {
     const result = await handleSlackCommand(req.body || {});
 
     if (!result.supported) {
       return res.status(200).send("Unsupported command. Use /gemini summarize for conversation-level actions.");
+    }
+
+    if (typeof result.responseText === "string") {
+      return res.status(200).json({ response_type: "ephemeral", text: result.responseText });
     }
 
     if (result.executed) {

@@ -116,11 +116,11 @@ test("queue deduplicates source messages, bounds work, and limits workspace rate
   });
 });
 
-test("runtime remains fail-closed until contributor opt-out eligibility is verified", () => {
+test("runtime remains fail-closed until contributor opt-out eligibility is verified", async () => {
   const previous = process.env.SHARED_MEMORY_EXTRACTION_ENABLED;
   process.env.SHARED_MEMORY_EXTRACTION_ENABLED = "true";
   try {
-    const result = enqueueSharedMemoryExtraction({
+    const result = await enqueueSharedMemoryExtraction({
       request: {
         workspace: { id: "slack:T1" },
         actor: { id: "U1" },
