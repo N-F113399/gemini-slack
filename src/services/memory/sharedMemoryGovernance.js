@@ -26,6 +26,10 @@ export async function prepareSlackMemoryEligibility({ teamId, userId, channelId,
   if (!teamId || !userId || !channelId) {
     return { checked: false, allowed: false, reason: "missing_trusted_identity" };
   }
+  if (process.env.SHARED_MEMORY_EXTRACTION_ENABLED !== "true"
+    && process.env.SHARED_MEMORY_RETRIEVAL_ENABLED !== "true") {
+    return { checked: false, allowed: false, reason: "globally_disabled" };
+  }
   const workspaceId = `slack:${teamId}`;
   const actorRef = `slack:${userId}`;
   try {
