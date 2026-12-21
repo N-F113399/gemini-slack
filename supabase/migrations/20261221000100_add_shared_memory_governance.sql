@@ -79,7 +79,7 @@ $$;
 
 create or replace function public.claim_shared_memory_notice_atomic(
   p_workspace_id text, p_platform text, p_actor_ref text, p_notice_version integer
-) returns boolean language plpgsql set search_path = '' as $
+) returns boolean language plpgsql set search_path = '' as $func$
 declare v_count integer;
 begin
   insert into public.shared_memory_user_preferences (
@@ -97,18 +97,18 @@ begin
   get diagnostics v_count = row_count;
   return v_count > 0;
 end;
-$;
+$func$;
 
 create or replace function public.release_shared_memory_notice_claim_atomic(
   p_workspace_id text, p_platform text, p_actor_ref text
-) returns boolean language plpgsql set search_path = '' as $
+) returns boolean language plpgsql set search_path = '' as $func$
 begin
   update public.shared_memory_user_preferences
   set notice_claimed_at = null, updated_at = now()
   where workspace_id = p_workspace_id and platform = p_platform and actor_ref = p_actor_ref;
   return true;
 end;
-$;
+$func$;
 
 create or replace function public.mark_shared_memory_notice_delivered_atomic(
   p_workspace_id text, p_platform text, p_actor_ref text, p_notice_version integer
