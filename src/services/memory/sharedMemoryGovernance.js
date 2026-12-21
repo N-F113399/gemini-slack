@@ -1,6 +1,8 @@
 import {
   getSharedMemoryGovernanceState,
   markSharedMemoryNoticeDelivered,
+  claimSharedMemoryNotice,
+  releaseSharedMemoryNoticeClaim,
 } from "../../repositories/sharedMemoryGovernanceRepository.js";
 import { sendSlackEphemeralMessage } from "../slackService.js";
 
@@ -32,8 +34,15 @@ export async function prepareSlackMemoryEligibility({ teamId, userId, channelId,
       return { checked: true, allowed: false, reason: "workspace_disabled_or_user_opted_out" };
     }
     if (!state.noticeDelivered) {
-      await sendSlackEphemeralMessage(channelId, userId, SHARED_MEMORY_NOTICE_TEXT, { fetchImpl });
-      await markSharedMemoryNoticeDelivered({ workspaceId, platform: "slack", actorRef, noticeVersion: state.noticeVersion });
+      const claimed = await claimSharedMemoryNotice({ workspaceId, platform: "slack", actorRef, noticeVersion: state.noticeVersion });
+      if (!claimed) return { checked: true, allowed: false, reason: "notice_in_progress" };
+      try {
+        await sendSlackEphemeralMessage(channelId, userId, SHARED_MEMORY_NOTICE_TEXT, { fetchImpl });
+        await markSharedMemoryNoticeDelivered({ workspaceId, platform: "slack", actorRef, noticeVersion: state.noticeVersion });
+      } catch (error) {
+        await releaseSharedMemoryNoticeClaim({ workspaceId, platform: "slack", actorRef }).catch(() => {});
+        throw error;
+      }
       return { checked: true, allowed: false, reason: "notice_delivered_this_message" };
     }
     return { checked: true, allowed: true, reason: "eligible" };
