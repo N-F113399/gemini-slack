@@ -16,7 +16,7 @@ export function normalizeSlackEvent(event = {}, { workspaceId, memoryEligibility
     conversation: { id: event.channel || null, threadId: event.thread_ts || event.ts || null },
     message: {
       id: event.ts || null,
-      text: typeof event.text === "string" ? event.text.replace(/<@[^>]+>\\s*/, "") : "",
+      text: typeof event.text === "string" ? event.text.replace(/<@[^>]+>\s*/, "") : "",
       attachments: files.map(file => ({
         id: file.id, name: file.name || null, title: file.title || null,
         mimeType: file.mimetype || file.mime_type || "application/octet-stream",
