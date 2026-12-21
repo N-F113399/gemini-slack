@@ -23,6 +23,11 @@ const queue = createMemoryExtractionQueue({
       source: job.source,
       minConfidence: job.minConfidence,
       minImportance: job.minImportance,
+      isEligible: () => isSharedMemoryEligible({
+        workspaceId: job.workspaceId,
+        platform: job.source?.platform,
+        actorRef: job.source?.actorRef,
+      }),
     });
   },
 });
